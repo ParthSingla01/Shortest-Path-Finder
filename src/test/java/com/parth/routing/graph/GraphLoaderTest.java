@@ -31,4 +31,33 @@ class GraphLoaderTest {
         assertEquals(g.edgeCount, g2.edgeCount);
         System.out.println("Binary round-trip OK: " + (Files.size(bin) / 1024) + " KB");
     }
+
+    @Test
+    void findsRouteAlongRealRoadEdge() throws Exception {
+        Path json = Path.of("data/bangalore.json");
+        assertTrue(Files.exists(json), "Download data/bangalore.json first");
+
+        RoadGraph graph = GraphLoader.load(json);
+
+        // Find a node with at least one outgoing edge.
+        int start = -1;
+        for (int i = 0; i < graph.nodeCount; i++) {
+            if (graph.head[i] < graph.head[i + 1]) {
+                start = i;
+                break;
+            }
+        }
+        assertTrue(start >= 0, "Expected at least one road edge");
+
+        int destination = graph.to[graph.head[start]];
+        Dijkstra.Result result = Dijkstra.shortestPath(graph, start, destination)
+                .orElseThrow();
+
+        assertEquals(start, result.path().get(0));
+        assertEquals(destination, result.path().get(result.path().size() - 1));
+        assertTrue(result.distanceMeters() >= 0);
+
+        System.out.printf("Real-graph route: %d -> %d, %.2f meters%n",
+                start, destination, result.distanceMeters());
+    }
 }

@@ -28,7 +28,11 @@ public class GraphLoader {
     /** Highway values treated as drivable roads. Footways/cycleways/paths are excluded. */
     private static final Set<String> KEEP = Set.of(
             "motorway", "trunk", "primary", "secondary", "tertiary",
-            "unclassified", "residential", "service", "living_street", "motorroad", "road");
+            "motorway_link", "trunk_link", "primary_link",
+            "secondary_link", "tertiary_link",
+            "unclassified", "residential", "service", "living_street",
+            "motorroad", "road"
+    );
 
     /** Approximate speed limits (km/h) by road type, India-appropriate. */
     private static final Map<String, Integer> SPEED_KMH = Map.ofEntries(
@@ -42,7 +46,13 @@ public class GraphLoader {
             Map.entry("service", 20),
             Map.entry("living_street", 20),
             Map.entry("motorroad", 80),
-            Map.entry("road", 30));
+            Map.entry("road", 30),
+            Map.entry("motorway_link", 60),
+            Map.entry("trunk_link", 50),
+            Map.entry("primary_link", 40),
+            Map.entry("secondary_link", 30),
+            Map.entry("tertiary_link", 30));
+
 
     public static RoadGraph load(Path jsonFile) throws IOException {
         JsonNode root = new ObjectMapper().readTree(jsonFile.toFile());
@@ -64,7 +74,12 @@ public class GraphLoader {
             if (!KEEP.contains(highway)) continue;
 
             String oneway = tags.has("oneway") ? tags.get("oneway").asText() : null;
-            boolean forwardOnly = isOneWay(oneway);
+            boolean isRoundabout = tags.has("junction")
+                    && "roundabout".equals(tags.get("junction").asText());
+
+// Explicit oneway values take precedence over the roundabout default.
+            boolean forwardOnly = isOneWay(oneway)
+                    || (oneway == null && isRoundabout);
             boolean backwardOnly = "-1".equals(oneway);
             double speedMs = SPEED_KMH.getOrDefault(highway, 30) / 3.6;
 
