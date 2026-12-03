@@ -2,15 +2,18 @@ services:
   backend:
     build:
       context: .
+    # Under frontend:
+    # Under backend:
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - "./data:/app/data:ro"
 
   frontend:
     build:
       context: ./frontend
+    # Under frontend:
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       - backend
