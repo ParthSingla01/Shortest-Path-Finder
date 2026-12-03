@@ -2,17 +2,16 @@ services:
   backend:
     build:
       context: .
-    # Under frontend:
-    # Under backend:
     ports:
       - "127.0.0.1:8080:8080"
+    environment:
+      ROUTING_GRAPH_FILE: /app/data/bangalore-classified.bin
     volumes:
       - "./data:/app/data:ro"
 
   frontend:
     build:
       context: ./frontend
-    # Under frontend:
     ports:
       - "127.0.0.1:5173:80"
     depends_on:

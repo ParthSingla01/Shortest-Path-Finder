@@ -25,6 +25,7 @@ export default function App() {
   const [error, setError] = useState('');
 const [algorithm, setAlgorithm] = useState('dijkstra');
 const [mode, setMode] = useState('distance');
+const [avoidHighways, setAvoidHighways] = useState(false);
   function selectPoint(point) {
     // A third click starts a new route.
     setPoints((current) =>
@@ -57,6 +58,7 @@ const [mode, setMode] = useState('distance');
         endLng: points[1][1],
         algorithm,
         mode,
+        avoidHighways: String(avoidHighways),
       });
 
       try {
@@ -65,6 +67,12 @@ const [mode, setMode] = useState('distance');
         });
 
         if (!response.ok) {
+          if (response.status === 404 && avoidHighways) {
+            throw new Error(
+              'No route found while avoiding highways. Try different points.'
+            );
+          }
+
           throw new Error(
             `Route request failed (HTTP ${response.status}). Try other points.`
           );
@@ -85,7 +93,7 @@ const [mode, setMode] = useState('distance');
 
     fetchRoute();
     return () => controller.abort();
-  }, [points, algorithm, mode]);
+  }, [points, algorithm, mode, avoidHighways]);
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif' }}>
@@ -121,6 +129,15 @@ const [mode, setMode] = useState('distance');
             <option value="astar">A*</option>
             <option value="bidirectional">Bidirectional Dijkstra</option>
           </select>
+        </label>
+
+        <label style={{ marginLeft: '1rem' }}>
+          <input
+            type="checkbox"
+            checked={avoidHighways}
+            onChange={(event) => setAvoidHighways(event.target.checked)}
+          />{' '}
+          Avoid highways
         </label>
 
         {loading && <p>Finding route...</p>}

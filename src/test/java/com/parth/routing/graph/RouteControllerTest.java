@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(RouteController.class)
 class RouteControllerTest {
@@ -219,5 +220,92 @@ class RouteControllerTest {
                         .param("endLng", "77.600"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.distanceMeters").value(99.0));
+    }
+
+    private MockHttpServletRequestBuilder routeRequest(
+            String algorithm, String mode, String avoidHighways) {
+
+        return get("/api/route")
+                .param("startLat", "12.970")
+                .param("startLng", "77.600")
+                .param("endLat", "12.972")
+                .param("endLng", "77.600")
+                .param("algorithm", algorithm)
+                .param("mode", mode)
+                .param("avoidHighways", avoidHighways);
+    }
+
+    @Test
+    void rejectsAvoidanceWhenLoadedGraphHasNoFlags() throws Exception {
+        // The graph from setUp() uses the legacy constructor: flags are unknown.
+        mockMvc.perform(routeRequest("dijkstra", "distance", "true"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void avoidHighwaysWorksForAllAlgorithmsAndModes() throws Exception {
+        // 0 -> 1 -> 2: 240 m, 5 s; first edge is a highway.
+        // 0 -> 2:      300 m, 10 s; local road.
+        RoadGraph classified = new RoadGraph(
+                3, 3,
+                new int[]{0, 2, 3, 3},
+                new int[]{1, 2, 2},
+                new float[]{120, 300, 120},
+                new float[]{2, 10, 3},
+                new double[]{12.970, 12.971, 12.972},
+                new double[]{77.600, 77.600, 77.600},
+                new byte[]{RoadGraph.FLAG_HIGHWAY, 0, 0}
+        );
+
+        ReflectionTestUtils.setField(controller, "graph", classified);
+
+        for (String algorithm : new String[]{"dijkstra", "astar", "bidirectional"}) {
+            mockMvc.perform(routeRequest(algorithm, "distance", "false"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.distanceMeters").value(240.0))
+                    .andExpect(jsonPath("$.path.length()").value(3));
+
+            mockMvc.perform(routeRequest(algorithm, "distance", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.distanceMeters").value(300.0))
+                    .andExpect(jsonPath("$.path.length()").value(2));
+
+            mockMvc.perform(routeRequest(algorithm, "time", "false"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.estimatedTimeSeconds").value(5.0))
+                    .andExpect(jsonPath("$.path.length()").value(3));
+
+            mockMvc.perform(routeRequest(algorithm, "time", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.estimatedTimeSeconds").value(10.0))
+                    .andExpect(jsonPath("$.path.length()").value(2));
+        }
+    }
+
+    @Test
+    void returnsNotFoundWhenAvoidingHighwaysLeavesNoRoute() throws Exception {
+        RoadGraph highwayOnly = new RoadGraph(
+                2, 1,
+                new int[]{0, 1, 1},
+                new int[]{1},
+                new float[]{300},
+                new float[]{10},
+                new double[]{12.970, 12.972},
+                new double[]{77.600, 77.600},
+                new byte[]{RoadGraph.FLAG_HIGHWAY}
+        );
+
+        ReflectionTestUtils.setField(controller, "graph", highwayOnly);
+
+        for (String algorithm : new String[]{"dijkstra", "astar", "bidirectional"}) {
+            mockMvc.perform(routeRequest(algorithm, "distance", "true"))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void rejectsInvalidAvoidHighwaysValue() throws Exception {
+        mockMvc.perform(routeRequest("dijkstra", "distance", "not-a-boolean"))
+                .andExpect(status().isBadRequest());
     }
 }

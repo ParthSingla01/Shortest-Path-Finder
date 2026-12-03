@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -13,7 +14,8 @@ import java.util.List;
 @RestController
 public class RouteController {
 
-    private static final Path GRAPH_FILE = Path.of("data/bangalore-graph.bin");
+    @Value("${routing.graph.file:data/bangalore-graph.bin}")
+    private String graphFile = "data/bangalore-graph.bin";
 
     // Initial limit: reject points more than 2 km from the nearest node.
     private static final double MAX_SNAP_DISTANCE_METERS = 2_000;
@@ -45,14 +47,13 @@ public class RouteController {
     private synchronized RoadGraph getGraph() {
         if (graph == null) {
             try {
-                graph = GraphLoader.loadBinary(GRAPH_FILE);
-                System.out.printf("Loaded graph: %,d nodes, %,d edges%n",
-                        graph.nodeCount, graph.edgeCount);
+                graph = GraphLoader.loadBinary(Path.of(graphFile));
+                System.out.printf("Loaded graph from %s: %,d nodes, %,d edges%n",
+                        graphFile, graph.nodeCount, graph.edgeCount);
             } catch (IOException e) {
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
-                        "Could not load data/bangalore-graph.bin. "
-                                + "Run GraphLoaderTest first.",
+                        "Could not load configured graph file: " + graphFile,
                         e
                 );
             }
@@ -79,10 +80,17 @@ public class RouteController {
             @RequestParam(value = "algorithm", defaultValue = "dijkstra")
             String algorithm,
             @RequestParam(value = "mode", defaultValue = "distance")
-            String mode) {
+            String mode,
+            @RequestParam(value = "avoidHighways", defaultValue = "false")
+            boolean avoidHighways) {
 
         RoadGraph g = getGraph();
-
+        if (avoidHighways && !g.hasRoadFlags()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Cannot avoid highways: the loaded graph has no road classifications"
+            );
+        }
         LatitudeSnapIndex index = getSnapIndex(g);
 
         int start;
@@ -121,11 +129,12 @@ public class RouteController {
 
         if ("distance".equals(selectedMode)) {
             var routeResult = switch (selectedAlgorithm) {
-                case "dijkstra" -> Dijkstra.shortestPath(g, start, end);
-                case "astar" -> AStar.shortestPath(g, start, end);
-                case "bidirectional" ->
-                        BidirectionalDijkstra.shortestPath(
-                                g, getReverseGraph(g), start, end);
+                case "dijkstra" -> Dijkstra.shortestPath(
+                        g, start, end, avoidHighways);
+                case "astar" -> AStar.shortestPath(
+                        g, start, end, avoidHighways);
+                case "bidirectional" -> BidirectionalDijkstra.shortestPath(
+                        g, getReverseGraph(g), start, end, avoidHighways);
                 default -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Unknown algorithm");
             };
@@ -139,10 +148,12 @@ public class RouteController {
 
         } else if ("time".equals(selectedMode)) {
             var routeResult = switch (selectedAlgorithm) {
-                case "dijkstra" -> Dijkstra.shortestTravelTime(g, start, end);
-                case "astar" -> AStar.shortestTravelTime(g, start, end);
+                case "dijkstra" -> Dijkstra.shortestTravelTime(
+                        g, start, end, avoidHighways);
+                case "astar" -> AStar.shortestTravelTime(
+                        g, start, end, avoidHighways);
                 case "bidirectional" -> BidirectionalDijkstra.shortestTravelTime(
-                        g, getReverseGraph(g), start, end);
+                        g, getReverseGraph(g), start, end, avoidHighways);
                 default -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Unknown algorithm");
             };

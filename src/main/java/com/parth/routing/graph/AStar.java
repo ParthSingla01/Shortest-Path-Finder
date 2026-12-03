@@ -16,24 +16,44 @@ public class AStar {
     public static Optional<Dijkstra.Result> shortestPath(
             RoadGraph graph, int start, int destination) {
 
-        return search(graph, start, destination, graph.dist, 1.0)
+        return shortestPath(graph, start, destination, false);
+    }
+
+    public static Optional<Dijkstra.Result> shortestPath(
+            RoadGraph graph, int start, int destination, boolean avoidHighways) {
+
+        return search(graph, start, destination, graph.dist, 1.0, avoidHighways)
                 .map(result -> new Dijkstra.Result(result.cost(), result.path()));
     }
 
     public static Optional<Dijkstra.TimeResult> shortestTravelTime(
             RoadGraph graph, int start, int destination) {
 
-        return search(graph, start, destination, graph.time, timeScaleFor(graph))
+        return shortestTravelTime(graph, start, destination, false);
+    }
+
+    public static Optional<Dijkstra.TimeResult> shortestTravelTime(
+            RoadGraph graph, int start, int destination, boolean avoidHighways) {
+
+        return search(
+                graph, start, destination, graph.time,
+                timeScaleFor(graph), avoidHighways)
                 .map(result -> new Dijkstra.TimeResult(result.cost(), result.path()));
     }
 
     private static Optional<SearchResult> search(
             RoadGraph graph, int start, int destination,
-            float[] weights, double heuristicMultiplier) {
+            float[] weights, double heuristicMultiplier,
+            boolean avoidHighways) {
 
         if (start < 0 || start >= graph.nodeCount
                 || destination < 0 || destination >= graph.nodeCount) {
             throw new IllegalArgumentException("Invalid graph node index");
+        }
+
+        if (avoidHighways && !graph.hasRoadFlags()) {
+            throw new IllegalStateException(
+                    "Cannot avoid highways: road classifications are unavailable");
         }
 
         double[] distance = new double[graph.nodeCount];
@@ -65,6 +85,9 @@ public class AStar {
             }
 
             for (int edge = graph.head[u]; edge < graph.head[u + 1]; edge++) {
+                if (avoidHighways && graph.isHighway(edge)) {
+                    continue;
+                }
                 int v = graph.to[edge];
                 double candidate = distance[u] + weights[edge];
 

@@ -20,20 +20,39 @@ public class BidirectionalDijkstra {
     public static Optional<Dijkstra.Result> shortestPath(
             RoadGraph graph, RoadGraph reverse, int start, int destination) {
 
-        return search(graph, reverse, start, destination, graph.dist, reverse.dist)
+        return shortestPath(graph, reverse, start, destination, false);
+    }
+
+    public static Optional<Dijkstra.Result> shortestPath(
+            RoadGraph graph, RoadGraph reverse, int start, int destination,
+            boolean avoidHighways) {
+
+        return search(
+                graph, reverse, start, destination,
+                graph.dist, reverse.dist, avoidHighways)
                 .map(result -> new Dijkstra.Result(result.cost(), result.path()));
     }
 
     public static Optional<Dijkstra.TimeResult> shortestTravelTime(
             RoadGraph graph, RoadGraph reverse, int start, int destination) {
 
-        return search(graph, reverse, start, destination, graph.time, reverse.time)
+        return shortestTravelTime(graph, reverse, start, destination, false);
+    }
+
+    public static Optional<Dijkstra.TimeResult> shortestTravelTime(
+            RoadGraph graph, RoadGraph reverse, int start, int destination,
+            boolean avoidHighways) {
+
+        return search(
+                graph, reverse, start, destination,
+                graph.time, reverse.time, avoidHighways)
                 .map(result -> new Dijkstra.TimeResult(result.cost(), result.path()));
     }
 
     private static Optional<SearchResult> search(
             RoadGraph graph, RoadGraph reverse, int start, int destination,
-            float[] forwardWeights, float[] backwardWeights) {
+            float[] forwardWeights, float[] backwardWeights,
+            boolean avoidHighways) {
 
         int n = graph.nodeCount;
 
@@ -42,6 +61,11 @@ public class BidirectionalDijkstra {
         }
         if (start < 0 || start >= n || destination < 0 || destination >= n) {
             throw new IllegalArgumentException("Invalid graph node index");
+        }
+
+        if (avoidHighways && (!graph.hasRoadFlags() || !reverse.hasRoadFlags())) {
+            throw new IllegalStateException(
+                    "Cannot avoid highways: road classifications are unavailable");
         }
 
         double[] forwardDist = new double[n];
@@ -84,6 +108,9 @@ public class BidirectionalDijkstra {
                 int u = forwardQueue.poll().node();
 
                 for (int edge = graph.head[u]; edge < graph.head[u + 1]; edge++) {
+                    if (avoidHighways && graph.isHighway(edge)) {
+                        continue;
+                    }
                     int v = graph.to[edge];
                     double candidate = forwardDist[u] + forwardWeights[edge];
 
@@ -104,6 +131,9 @@ public class BidirectionalDijkstra {
 
                 // u -> v in the reversed graph means v -> u in the original.
                 for (int edge = reverse.head[u]; edge < reverse.head[u + 1]; edge++) {
+                    if (avoidHighways && reverse.isHighway(edge)) {
+                        continue;
+                    }
                     int v = reverse.to[edge];
                     double candidate = backwardDist[u] + backwardWeights[edge];
 
