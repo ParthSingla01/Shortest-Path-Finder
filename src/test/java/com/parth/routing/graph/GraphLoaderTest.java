@@ -13,10 +13,10 @@ class GraphLoaderTest {
     @Test
     void loadsBangaloreGraph() throws Exception {
         Path json = Path.of("data/bangalore.json");
-        if (!Files.exists(json)) {
-            System.out.println("SKIP: data/bangalore.json not found. Download it first (Phase 1, Step 1).");
-            return;
-        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                Files.exists(json),
+                "data/bangalore.json is missing"
+        );
 
         RoadGraph g = GraphLoader.load(json);
         System.out.printf("Nodes: %,d  Edges: %,d%n", g.nodeCount, g.edgeCount);

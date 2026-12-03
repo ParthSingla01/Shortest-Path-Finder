@@ -22,14 +22,14 @@ class RouteControllerTest {
     @BeforeEach
     void setUp() {
         // Directed graph:
-        // 0 --2--> 1 --3--> 2
-        // 0 --------10----> 2
+        // 0 --120--> 1 --120--> 2
+        // 0 ---------300-------> 2
         RoadGraph graph = new RoadGraph(
                 3, 3,
                 new int[]{0, 2, 3, 3},
                 new int[]{1, 2, 2},
-                new float[]{2, 10, 3},
-                new float[]{2, 10, 3},
+                new float[]{120, 300, 120}, // distances
+                new float[]{2, 10, 3},      // times; not used in these tests
                 new double[]{12.970, 12.971, 12.972},
                 new double[]{77.600, 77.600, 77.600}
         );
@@ -46,7 +46,7 @@ class RouteControllerTest {
                         .param("endLat", "12.972")
                         .param("endLng", "77.600"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.distanceMeters").value(5.0))
+                .andExpect(jsonPath("$.distanceMeters").value(240.0))
                 .andExpect(jsonPath("$.path.length()").value(3))
                 .andExpect(jsonPath("$.path[1].lat").value(12.971));
     }
@@ -88,5 +88,136 @@ class RouteControllerTest {
                         .param("startLng", "77.600")
                         .param("endLat", "12.972"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void returnsShortestRouteUsingBidirectionalDijkstra() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("algorithm", "bidirectional"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.distanceMeters").value(240.0))
+                .andExpect(jsonPath("$.path.length()").value(3));
+    }
+
+    @Test
+    void bidirectionalRespectsDirectedEdges() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.972")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.970")
+                        .param("endLng", "77.600")
+                        .param("algorithm", "bidirectional"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void returnsShortestRouteUsingAStar() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("algorithm", "astar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.distanceMeters").value(240.0))
+                .andExpect(jsonPath("$.path.length()").value(3));
+    }
+
+    @Test
+    void rejectsUnknownAlgorithm() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("algorithm", "unknown"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void returnsEstimatedTimeWithDijkstra() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("mode", "time")
+                        .param("algorithm", "dijkstra"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedTimeSeconds").value(5.0))
+                .andExpect(jsonPath("$.path.length()").value(3));
+    }
+
+    @Test
+    void returnsTimeUsingAStar() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("mode", "time")
+                        .param("algorithm", "astar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedTimeSeconds").value(5.0));
+    }
+
+    @Test
+    void returnsTimeUsingBidirectionalDijkstra() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("mode", "time")
+                        .param("algorithm", "bidirectional"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedTimeSeconds").value(5.0));
+    }
+
+    @Test
+    void rejectsUnknownMode() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600")
+                        .param("mode", "unknown"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rebuildsSnapIndexWhenGraphChanges() throws Exception {
+        // First request builds the index for the graph from setUp().
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.distanceMeters").value(240.0));
+
+        RoadGraph replacement = new RoadGraph(
+                2, 1,
+                new int[]{0, 1, 1},
+                new int[]{1},
+                new float[]{99},
+                new float[]{10},
+                new double[]{12.970, 12.972},
+                new double[]{77.600, 77.600}
+        );
+
+        ReflectionTestUtils.setField(controller, "graph", replacement);
+
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.distanceMeters").value(99.0));
     }
 }

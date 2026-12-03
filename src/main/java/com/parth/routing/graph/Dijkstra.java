@@ -12,28 +12,43 @@ public class Dijkstra {
 
     public record Result(double distanceMeters, List<Integer> path) {}
 
-    // An entry in the priority queue: a node and its best-known distance
-    // at the time this entry was added.
-    private record QueueEntry(int node, double distance) {}
+    public record TimeResult(double timeSeconds, List<Integer> path) {}
+
+    private record QueueEntry(int node, double cost) {}
+
+    private record ComputedRoute(double cost, List<Integer> path) {}
 
     public static Optional<Result> shortestPath(
             RoadGraph graph, int start, int destination) {
+
+        return compute(graph, start, destination, graph.dist)
+                .map(result -> new Result(result.cost(), result.path()));
+    }
+
+    public static Optional<TimeResult> shortestTravelTime(
+            RoadGraph graph, int start, int destination) {
+
+        return compute(graph, start, destination, graph.time)
+                .map(result -> new TimeResult(result.cost(), result.path()));
+    }
+
+    private static Optional<ComputedRoute> compute(
+            RoadGraph graph, int start, int destination, float[] weights) {
 
         if (start < 0 || start >= graph.nodeCount
                 || destination < 0 || destination >= graph.nodeCount) {
             throw new IllegalArgumentException("Invalid graph node index");
         }
 
-        double[] distance = new double[graph.nodeCount];
-        Arrays.fill(distance, Double.POSITIVE_INFINITY);
-        distance[start] = 0.0;
+        double[] cost = new double[graph.nodeCount];
+        Arrays.fill(cost, Double.POSITIVE_INFINITY);
+        cost[start] = 0.0;
 
-        // previous[v] stores the node immediately before v on the best path.
         int[] previous = new int[graph.nodeCount];
         Arrays.fill(previous, -1);
 
         PriorityQueue<QueueEntry> queue = new PriorityQueue<>(
-                Comparator.comparingDouble(QueueEntry::distance)
+                Comparator.comparingDouble(QueueEntry::cost)
         );
         queue.add(new QueueEntry(start, 0.0));
 
@@ -41,43 +56,36 @@ public class Dijkstra {
             QueueEntry current = queue.poll();
             int u = current.node();
 
-            // Ignore an old queue entry if a shorter path was found later.
-            if (current.distance() > distance[u]) {
+            if (current.cost() > cost[u]) {
                 continue;
             }
 
-            // The shortest distance to this node is now final.
             if (u == destination) {
                 break;
             }
 
-            // In CSR, outgoing edges of u are in [head[u], head[u + 1]).
             for (int edge = graph.head[u]; edge < graph.head[u + 1]; edge++) {
                 int v = graph.to[edge];
-                double candidate = distance[u] + graph.dist[edge];
+                double candidate = cost[u] + weights[edge];
 
-                if (candidate < distance[v]) {
-                    distance[v] = candidate;
+                if (candidate < cost[v]) {
+                    cost[v] = candidate;
                     previous[v] = u;
                     queue.add(new QueueEntry(v, candidate));
                 }
             }
         }
 
-        if (Double.isInfinite(distance[destination])) {
+        if (Double.isInfinite(cost[destination])) {
             return Optional.empty();
         }
 
-        // Reconstruct the path backwards, then reverse it.
         List<Integer> path = new ArrayList<>();
         for (int node = destination; node != -1; node = previous[node]) {
             path.add(node);
         }
         Collections.reverse(path);
 
-        return Optional.of(new Result(
-                distance[destination],
-                List.copyOf(path)
-        ));
+        return Optional.of(new ComputedRoute(cost[destination], List.copyOf(path)));
     }
 }

@@ -23,7 +23,8 @@ export default function App() {
   const [route, setRoute] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
+const [algorithm, setAlgorithm] = useState('dijkstra');
+const [mode, setMode] = useState('distance');
   function selectPoint(point) {
     // A third click starts a new route.
     setPoints((current) =>
@@ -54,6 +55,8 @@ export default function App() {
         startLng: points[0][1],
         endLat: points[1][0],
         endLng: points[1][1],
+        algorithm,
+        mode,
       });
 
       try {
@@ -82,7 +85,7 @@ export default function App() {
 
     fetchRoute();
     return () => controller.abort();
-  }, [points]);
+  }, [points, algorithm, mode]);
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif' }}>
@@ -97,13 +100,49 @@ export default function App() {
         </p>
 
         <button onClick={reset}>Clear route</button>
+        <label style={{ marginLeft: '1rem' }}>
+          Optimize for:{' '}
+          <select
+            value={mode}
+            onChange={(event) => setMode(event.target.value)}
+          >
+            <option value="distance">Distance</option>
+            <option value="time">Estimated time</option>
+          </select>
+        </label>
+
+        <label style={{ marginLeft: '1rem' }}>
+          Algorithm:{' '}
+          <select
+            value={algorithm}
+            onChange={(event) => setAlgorithm(event.target.value)}
+          >
+            <option value="dijkstra">Dijkstra</option>
+            <option value="astar">A*</option>
+            <option value="bidirectional">Bidirectional Dijkstra</option>
+          </select>
+        </label>
 
         {loading && <p>Finding route...</p>}
         {error && <p style={{ color: 'crimson' }}>{error}</p>}
 
         {route && (
           <p>
-            Road distance: <strong>{(route.distanceMeters / 1000).toFixed(2)} km</strong>
+            {route.distanceMeters != null && (
+              <>
+                Road distance:{' '}
+                <strong>{(route.distanceMeters / 1000).toFixed(2)} km</strong>
+              </>
+            )}
+
+            {route.estimatedTimeSeconds != null && (
+              <>
+                Estimated time:{' '}
+                <strong>{(route.estimatedTimeSeconds / 60).toFixed(1)} min</strong>
+                {' '}(based on assumed road-type speeds; no live traffic)
+              </>
+            )}
+
             {' · '}
             Snapped {route.startSnapDistanceMeters.toFixed(0)} m from start
             {' and '}

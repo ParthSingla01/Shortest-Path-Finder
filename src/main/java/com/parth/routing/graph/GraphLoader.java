@@ -71,7 +71,7 @@ public class GraphLoader {
             JsonNode tags = el.get("tags");
             if (tags == null || !tags.has("highway")) continue;
             String highway = tags.get("highway").asText();
-            if (!KEEP.contains(highway)) continue;
+            if (!KEEP.contains(highway) || !isAllowedForCars(tags)) continue;
 
             String oneway = tags.has("oneway") ? tags.get("oneway").asText() : null;
             boolean isRoundabout = tags.has("junction")
@@ -206,5 +206,25 @@ public class GraphLoader {
         double[] a = new double[len];
         for (int i = 0; i < len; i++) a[i] = in.readDouble();
         return a;
+    }
+
+    static boolean isAllowedForCars(JsonNode tags) {
+        // Check the most specific applicable tag first.
+        for (String key : List.of("motorcar", "motor_vehicle", "vehicle", "access")) {
+            if (tags.has(key)) {
+                String value = tags.get(key).asText()
+                        .trim()
+                        .toLowerCase(java.util.Locale.ROOT);
+
+                // Conservative first version: only include explicitly permitted ways.
+                return value.equals("yes")
+                        || value.equals("permissive")
+                        || value.equals("designated")
+                        || value.equals("official");
+            }
+        }
+
+        // No general access tag: keep the way for now.
+        return true;
     }
 }

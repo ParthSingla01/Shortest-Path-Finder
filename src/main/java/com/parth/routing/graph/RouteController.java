@@ -20,6 +20,28 @@ public class RouteController {
 
     private volatile RoadGraph graph;
 
+    private RoadGraph reverseGraph;
+    private RoadGraph reverseSource;
+
+    private LatitudeSnapIndex snapIndex;
+    private RoadGraph snapIndexSource;
+
+    private synchronized LatitudeSnapIndex getSnapIndex(RoadGraph source) {
+        if (snapIndex == null || snapIndexSource != source) {
+            snapIndex = new LatitudeSnapIndex(source);
+            snapIndexSource = source;
+        }
+        return snapIndex;
+    }
+
+    private synchronized RoadGraph getReverseGraph(RoadGraph source) {
+        if (reverseGraph == null || reverseSource != source) {
+            reverseGraph = ReverseGraph.build(source);
+            reverseSource = source;
+        }
+        return reverseGraph;
+    }
+
     private synchronized RoadGraph getGraph() {
         if (graph == null) {
             try {
@@ -41,7 +63,8 @@ public class RouteController {
     public record Point(double lat, double lng) {}
 
     public record RouteResponse(
-            double distanceMeters,
+            Double distanceMeters,
+            Double estimatedTimeSeconds,
             double startSnapDistanceMeters,
             double endSnapDistanceMeters,
             List<Point> path
@@ -52,17 +75,23 @@ public class RouteController {
             @RequestParam("startLat") double startLat,
             @RequestParam("startLng") double startLng,
             @RequestParam("endLat") double endLat,
-            @RequestParam("endLng") double endLng) {
+            @RequestParam("endLng") double endLng,
+            @RequestParam(value = "algorithm", defaultValue = "dijkstra")
+            String algorithm,
+            @RequestParam(value = "mode", defaultValue = "distance")
+            String mode) {
 
         RoadGraph g = getGraph();
+
+        LatitudeSnapIndex index = getSnapIndex(g);
 
         int start;
         int end;
         try {
-            start = NodeSnapper.nearestNode(g, startLat, startLng)
+            start = index.nearestNode(startLat, startLng)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.SERVICE_UNAVAILABLE, "Graph is empty"));
-            end = NodeSnapper.nearestNode(g, endLat, endLng)
+            end = index.nearestNode(endLat, endLng)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.SERVICE_UNAVAILABLE, "Graph is empty"));
         } catch (IllegalArgumentException e) {
@@ -83,16 +112,60 @@ public class RouteController {
             );
         }
 
-        Dijkstra.Result result = Dijkstra.shortestPath(g, start, end)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No route found between the snapped nodes"));
+        String selectedAlgorithm = algorithm.toLowerCase(java.util.Locale.ROOT);
+        String selectedMode = mode.toLowerCase(java.util.Locale.ROOT);
 
-        List<Point> path = result.path().stream()
+        Double distanceMeters = null;
+        Double estimatedTimeSeconds = null;
+        List<Integer> nodePath;
+
+        if ("distance".equals(selectedMode)) {
+            var routeResult = switch (selectedAlgorithm) {
+                case "dijkstra" -> Dijkstra.shortestPath(g, start, end);
+                case "astar" -> AStar.shortestPath(g, start, end);
+                case "bidirectional" ->
+                        BidirectionalDijkstra.shortestPath(
+                                g, getReverseGraph(g), start, end);
+                default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Unknown algorithm");
+            };
+
+            Dijkstra.Result result = routeResult.orElseThrow(
+                    () -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "No route found between the snapped nodes"));
+
+            distanceMeters = result.distanceMeters();
+            nodePath = result.path();
+
+        } else if ("time".equals(selectedMode)) {
+            var routeResult = switch (selectedAlgorithm) {
+                case "dijkstra" -> Dijkstra.shortestTravelTime(g, start, end);
+                case "astar" -> AStar.shortestTravelTime(g, start, end);
+                case "bidirectional" -> BidirectionalDijkstra.shortestTravelTime(
+                        g, getReverseGraph(g), start, end);
+                default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Unknown algorithm");
+            };
+
+            Dijkstra.TimeResult result = routeResult.orElseThrow(
+                    () -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "No route found between the snapped nodes"));
+
+            estimatedTimeSeconds = result.timeSeconds();
+            nodePath = result.path();
+
+        } else {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Unknown mode. Use distance or time.");
+        }
+
+        List<Point> path = nodePath.stream()
                 .map(node -> new Point(g.lat[node], g.lng[node]))
                 .toList();
 
         return new RouteResponse(
-                result.distanceMeters(),
+                distanceMeters,
+                estimatedTimeSeconds,
                 startSnapDistance,
                 endSnapDistance,
                 path
