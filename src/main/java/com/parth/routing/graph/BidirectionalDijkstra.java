@@ -105,7 +105,11 @@ public class BidirectionalDijkstra {
             }
 
             if (forwardMin <= backwardMin) {
-                int u = forwardQueue.poll().node();
+                QueueEntry entry = forwardQueue.poll();
+                if (entry == null) {
+                    throw new IllegalStateException("Forward queue unexpectedly empty");
+                }
+                int u = entry.node();
 
                 for (int edge = graph.head[u]; edge < graph.head[u + 1]; edge++) {
                     if (avoidHighways && graph.isHighway(edge)) {
@@ -127,7 +131,11 @@ public class BidirectionalDijkstra {
                     }
                 }
             } else {
-                int u = backwardQueue.poll().node();
+                QueueEntry entry = backwardQueue.poll();
+                if (entry == null) {
+                    throw new IllegalStateException("Backward queue unexpectedly empty");
+                }
+                int u = entry.node();
 
                 // u -> v in the reversed graph means v -> u in the original.
                 for (int edge = reverse.head[u]; edge < reverse.head[u + 1]; edge++) {
