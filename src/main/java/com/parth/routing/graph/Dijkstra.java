@@ -21,23 +21,41 @@ public class Dijkstra {
     public static Optional<Result> shortestPath(
             RoadGraph graph, int start, int destination) {
 
-        return compute(graph, start, destination, graph.dist)
+        return shortestPath(graph, start, destination, false);
+    }
+
+    public static Optional<Result> shortestPath(
+            RoadGraph graph, int start, int destination, boolean avoidHighways) {
+
+        return compute(graph, start, destination, graph.dist, avoidHighways)
                 .map(result -> new Result(result.cost(), result.path()));
     }
 
     public static Optional<TimeResult> shortestTravelTime(
             RoadGraph graph, int start, int destination) {
 
-        return compute(graph, start, destination, graph.time)
+        return shortestTravelTime(graph, start, destination, false);
+    }
+
+    public static Optional<TimeResult> shortestTravelTime(
+            RoadGraph graph, int start, int destination, boolean avoidHighways) {
+
+        return compute(graph, start, destination, graph.time, avoidHighways)
                 .map(result -> new TimeResult(result.cost(), result.path()));
     }
 
     private static Optional<ComputedRoute> compute(
-            RoadGraph graph, int start, int destination, float[] weights) {
+            RoadGraph graph, int start, int destination,
+            float[] weights, boolean avoidHighways) {
 
         if (start < 0 || start >= graph.nodeCount
                 || destination < 0 || destination >= graph.nodeCount) {
             throw new IllegalArgumentException("Invalid graph node index");
+        }
+
+        if (avoidHighways && !graph.hasRoadFlags()) {
+            throw new IllegalStateException(
+                    "Cannot avoid highways: road classifications are unavailable");
         }
 
         double[] cost = new double[graph.nodeCount];
@@ -65,6 +83,10 @@ public class Dijkstra {
             }
 
             for (int edge = graph.head[u]; edge < graph.head[u + 1]; edge++) {
+                if (avoidHighways && graph.isHighway(edge)) {
+                    continue;
+                }
+
                 int v = graph.to[edge];
                 double candidate = cost[u] + weights[edge];
 

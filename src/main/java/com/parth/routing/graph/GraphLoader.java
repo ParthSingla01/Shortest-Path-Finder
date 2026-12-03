@@ -23,7 +23,12 @@ import java.util.Set;
  * <p>The Overpass query uses {@code out geom}, so every way carries its node
  * coordinates inline — no separate node lookup pass is needed.
  */
+
 public class GraphLoader {
+
+    // Negative magic number cannot be mistaken for a legacy node count.
+    private static final int BINARY_MAGIC = 0xD2504732;
+    private static final int BINARY_VERSION = 2;
 
     /** Highway values treated as drivable roads. Footways/cycleways/paths are excluded. */
     private static final Set<String> KEEP = Set.of(
@@ -33,6 +38,22 @@ public class GraphLoader {
             "unclassified", "residential", "service", "living_street",
             "motorroad", "road"
     );
+
+    private static final Set<String> HIGHWAY_TYPES = Set.of(
+            "motorway", "motorway_link",
+            "trunk", "trunk_link",
+            "motorroad"
+    );
+
+    static byte flagsForWay(String highway, JsonNode tags) {
+        boolean restrictedType = HIGHWAY_TYPES.contains(highway);
+        boolean motorroad = "yes".equalsIgnoreCase(
+                tags.path("motorroad").asString("").trim());
+
+        return (restrictedType || motorroad)
+                ? RoadGraph.FLAG_HIGHWAY
+                : (byte) 0;
+    }
 
     /** Approximate speed limits (km/h) by road type, India-appropriate. */
     private static final Map<String, Integer> SPEED_KMH = Map.ofEntries(
@@ -65,6 +86,7 @@ public class GraphLoader {
         List<Integer> to = new ArrayList<>();
         List<Float> dist = new ArrayList<>();
         List<Float> time = new ArrayList<>();
+        List<Byte> roadFlags = new ArrayList<>();
 
         for (JsonNode el : elements) {
             if (!"way".equals(el.get("type").asText())) continue;
@@ -72,6 +94,7 @@ public class GraphLoader {
             if (tags == null || !tags.has("highway")) continue;
             String highway = tags.get("highway").asText();
             if (!KEEP.contains(highway) || !isAllowedForCars(tags)) continue;
+            byte flags = flagsForWay(highway, tags);
 
             String oneway = tags.has("oneway") ? tags.get("oneway").asText() : null;
             boolean isRoundabout = tags.has("junction")
@@ -98,18 +121,32 @@ public class GraphLoader {
 
                 float d = (float) haversineMeters(aLat, aLon, bLat, bLon);
                 float t = d / (float) speedMs;
-                if (!backwardOnly) { from.add(u); to.add(v); dist.add(d); time.add(t); }
-                if (!forwardOnly)  { from.add(v); to.add(u); dist.add(d); time.add(t); }
+                if (!backwardOnly) {
+                    from.add(u);
+                    to.add(v);
+                    dist.add(d);
+                    time.add(t);
+                    roadFlags.add(flags);
+                }
+
+                if (!forwardOnly) {
+                    from.add(v);
+                    to.add(u);
+                    dist.add(d);
+                    time.add(t);
+                    roadFlags.add(flags);
+                }
             }
         }
 
-        return toCsr(lats, lngs, from, to, dist, time);
+        return toCsr(lats, lngs, from, to, dist, time, roadFlags);
     }
 
     /** Converts edge lists into Compressed Sparse Row arrays. */
     private static RoadGraph toCsr(List<Double> lats, List<Double> lngs,
                                    List<Integer> from, List<Integer> to,
-                                   List<Float> dist, List<Float> time) {
+                                   List<Float> dist, List<Float> time,
+                                   List<Byte> roadFlags) {
         int n = lats.size();
         int m = from.size();
 
@@ -121,16 +158,18 @@ public class GraphLoader {
         float[] distArr = new float[m];
         float[] timeArr = new float[m];
         int[] fill = Arrays.copyOf(head, n);                    // next free slot per node
+        byte[] flagsArr = new byte[m];
         for (int e = 0; e < m; e++) {
             int slot = fill[from.get(e)]++;
             toArr[slot] = to.get(e);
             distArr[slot] = dist.get(e);
             timeArr[slot] = time.get(e);
+            flagsArr[slot] = roadFlags.get(e);
         }
 
         double[] latArr = lats.stream().mapToDouble(Double::doubleValue).toArray();
         double[] lngArr = lngs.stream().mapToDouble(Double::doubleValue).toArray();
-        return new RoadGraph(n, m, head, toArr, distArr, timeArr, latArr, lngArr);
+        return new RoadGraph(n, m, head, toArr, distArr, timeArr, latArr, lngArr, flagsArr);
     }
 
     static boolean isOneWay(String oneway) {
@@ -152,29 +191,105 @@ public class GraphLoader {
     public static void save(RoadGraph g, Path file) throws IOException {
         try (OutputStream fos = Files.newOutputStream(file);
              DataOutputStream out = new DataOutputStream(fos)) {
+
+            out.writeInt(BINARY_MAGIC);
+            out.writeInt(BINARY_VERSION);
             out.writeInt(g.nodeCount);
             out.writeInt(g.edgeCount);
+            out.writeBoolean(g.hasRoadFlags());
+
             writeInts(out, g.head);
             writeInts(out, g.to);
             writeFloats(out, g.dist);
             writeFloats(out, g.time);
             writeDoubles(out, g.lat);
             writeDoubles(out, g.lng);
+
+            if (g.hasRoadFlags()) {
+                out.write(g.roadFlags);
+            }
         }
     }
 
     public static RoadGraph loadBinary(Path file) throws IOException {
         try (InputStream fis = Files.newInputStream(file);
              DataInputStream in = new DataInputStream(fis)) {
-            int n = in.readInt();
-            int m = in.readInt();
+
+            int first = in.readInt();
+            int n;
+            int m;
+            boolean hasFlags;
+            long headerBytes;
+
+            if (first == BINARY_MAGIC) {
+                int version = in.readInt();
+                if (version != BINARY_VERSION) {
+                    throw new IOException("Unsupported graph binary version: " + version);
+                }
+
+                n = in.readInt();
+                m = in.readInt();
+
+                int flagsMarker = in.readUnsignedByte();
+                if (flagsMarker != 0 && flagsMarker != 1) {
+                    throw new IOException("Invalid road-flags marker");
+                }
+
+                hasFlags = flagsMarker == 1;
+                headerBytes = 17; // magic, version, counts, marker
+            } else if (first >= 0) {
+                // Legacy format: the first integer is the node count.
+                n = first;
+                m = in.readInt();
+                hasFlags = false;
+                headerBytes = 8;
+            } else {
+                throw new IOException("Unrecognized graph binary format");
+            }
+
+            if (n < 0 || n == Integer.MAX_VALUE || m < 0) {
+                throw new IOException("Invalid graph node or edge count");
+            }
+
+            long expectedBytes = headerBytes
+                    + 4L * (n + 1L)  // head
+                    + 12L * m        // to, dist, time
+                    + 16L * n        // lat, lng
+                    + (hasFlags ? (long) m : 0L);
+
+            if (Files.size(file) != expectedBytes) {
+                throw new IOException("Graph binary has an unexpected size");
+            }
+
             int[] head = readInts(in, n + 1);
             int[] to = readInts(in, m);
             float[] dist = readFloats(in, m);
             float[] time = readFloats(in, m);
             double[] lat = readDoubles(in, n);
             double[] lng = readDoubles(in, n);
-            return new RoadGraph(n, m, head, to, dist, time, lat, lng);
+
+            byte[] roadFlags = null;
+            if (hasFlags) {
+                roadFlags = new byte[m];
+                in.readFully(roadFlags);
+            }
+
+            // Check the CSR structure before handing it to routing algorithms.
+            if (head[0] != 0 || head[n] != m) {
+                throw new IOException("Invalid CSR offsets");
+            }
+            for (int i = 0; i < n; i++) {
+                if (head[i] < 0 || head[i] > head[i + 1] || head[i + 1] > m) {
+                    throw new IOException("Invalid CSR offsets");
+                }
+            }
+            for (int target : to) {
+                if (target < 0 || target >= n) {
+                    throw new IOException("Invalid edge target");
+                }
+            }
+
+            return new RoadGraph(n, m, head, to, dist, time, lat, lng, roadFlags);
         }
     }
 

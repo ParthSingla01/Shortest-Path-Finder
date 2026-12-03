@@ -22,6 +22,7 @@ public class ReverseGraph {
         int[] to = new int[m];
         float[] dist = new float[m];
         float[] time = new float[m];
+        byte[] roadFlags = graph.hasRoadFlags() ? new byte[m] : null;
         int[] fill = Arrays.copyOf(head, n);
 
         // Original u -> v becomes v -> u with the same weights.
@@ -33,10 +34,14 @@ public class ReverseGraph {
                 to[slot] = u;
                 dist[slot] = graph.dist[edge];
                 time[slot] = graph.time[edge];
+                if (roadFlags != null) {
+                    roadFlags[slot] = graph.roadFlags[edge];
+                }
             }
         }
 
         // Coordinates don't change when edges are reversed.
-        return new RoadGraph(n, m, head, to, dist, time, graph.lat, graph.lng);
+        return new RoadGraph(
+                n, m, head, to, dist, time, graph.lat, graph.lng, roadFlags);
     }
 }
