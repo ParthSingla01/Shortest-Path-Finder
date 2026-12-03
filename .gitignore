@@ -1,0 +1,32 @@
+# ---- OSM data (large files, never commit) ----
+data/*.osm.pbf
+data/*.osm
+data/*.json
+data/*.bin
+!data/.gitkeep
+
+# ---- Java / Maven ----
+target/
+*.class
+*.jar
+*.war
+*.log
+.mvn/wrapper/maven-wrapper.jar
+
+# ---- Node ----
+node_modules/
+dist/
+npm-debug.log*
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# ---- OS / misc ----
+.DS_Store
+.env
+.env.local
