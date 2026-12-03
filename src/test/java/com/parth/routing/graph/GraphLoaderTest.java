@@ -8,10 +8,12 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@org.junit.jupiter.api.Tag("integration")
 class GraphLoaderTest {
 
     @Test
-    void loadsBangaloreGraph() throws Exception {
+    void loadsBangaloreGraph(
+            @org.junit.jupiter.api.io.TempDir Path tempDir) throws Exception {
         Path json = Path.of("data/bangalore.json");
         org.junit.jupiter.api.Assumptions.assumeTrue(
                 Files.exists(json),
@@ -24,7 +26,7 @@ class GraphLoaderTest {
         assertTrue(g.edgeCount > g.nodeCount, "edges should exceed nodes");
 
         // Round-trip through the binary format (used for fast startup in Phase 2)
-        Path bin = Path.of("data/bangalore-graph.bin");
+        Path bin = tempDir.resolve("bangalore-graph.bin");
         GraphLoader.save(g, bin);
         RoadGraph g2 = GraphLoader.loadBinary(bin);
         assertEquals(g.nodeCount, g2.nodeCount);

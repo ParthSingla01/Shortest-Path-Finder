@@ -64,4 +64,42 @@ class LatitudeSnapIndexTest {
         assertTrue(new LatitudeSnapIndex(empty)
                 .nearestNode(12.97, 77.60).isEmpty());
     }
+
+    @Test
+    @org.junit.jupiter.api.Tag("integration")
+    void matchesLinearSnapperOnPreviousRoutePoints() throws Exception {
+        java.nio.file.Path file = java.nio.file.Path.of("data/bangalore-graph.bin");
+
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                java.nio.file.Files.exists(file),
+                "data/bangalore-graph.bin is missing"
+        );
+
+        RoadGraph graph = GraphLoader.loadBinary(file);
+        LatitudeSnapIndex index = new LatitudeSnapIndex(graph);
+
+        double[][] points = {
+                {12.975, 77.606},
+                {12.9716, 77.5946}
+        };
+
+        System.out.printf("Graph: %,d nodes, %,d edges%n",
+                graph.nodeCount, graph.edgeCount);
+
+        for (double[] point : points) {
+            int linear = NodeSnapper.nearestNode(
+                    graph, point[0], point[1]).orElseThrow();
+            int indexed = index.nearestNode(
+                    point[0], point[1]).orElseThrow();
+
+            double snapMeters = GraphLoader.haversineMeters(
+                    point[0], point[1], graph.lat[linear], graph.lng[linear]);
+
+            System.out.printf(
+                    "Point %.6f, %.6f: linear=%d, indexed=%d, snap=%.3f m%n",
+                    point[0], point[1], linear, indexed, snapMeters);
+
+            assertEquals(linear, indexed);
+        }
+    }
 }

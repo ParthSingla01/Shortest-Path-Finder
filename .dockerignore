@@ -1,0 +1,7 @@
+.git
+.idea
+target
+frontend
+data
+.env
+.env.local
