@@ -135,6 +135,29 @@ inspection test requires `data/bangalore-classified.bin`; tests that need
 Bangalore JSON or binaries may be skipped when those files are absent. CI
 does not replace local testing against the full graph.
 
+## Route assistant
+
+The route assistant uses Gemini to interpret a request and Geoapify to search
+for places. Review the interpreted options and select both locations before
+confirming. The existing Java routing engine calculates the route.
+
+The message is sent to Gemini, and extracted place names are sent to Geoapify.
+Avoid entering sensitive information. Provider availability, quotas, terms,
+and pricing depend on your account.
+
+For local Docker use, set `GEMINI_API_KEY` and `GEOAPIFY_API_KEY` as
+environment variables in the PowerShell session before starting Compose.
+The keys are not needed for ordinary map-click routing.
+
+Never commit keys or put them in frontend code. Container environment
+variables can be inspected by someone with access to the Docker daemon.
+The assistant endpoint in this setup is intended for local use; public
+deployment requires additional access and abuse controls.
+
+Place search results may be ambiguous or outside the loaded graph. The
+assistant can also misinterpret a request, so review its selections and
+options before routing.
+
 ## Route cache
 
 The Docker Compose setup includes Redis as a disposable route cache.

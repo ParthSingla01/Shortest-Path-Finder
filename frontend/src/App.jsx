@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import AssistantPanel from './AssistantPanel';
 import {
   CircleMarker,
   MapContainer,
   Polyline,
   TileLayer,
   Tooltip,
+  useMap,
   useMapEvents,
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -15,6 +17,21 @@ function MapClicks({ onSelect }) {
       onSelect([event.latlng.lat, event.latlng.lng]);
     },
   });
+  return null;
+}
+
+function FitSelectedPoints({ points }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (points.length === 2) {
+      map.fitBounds(points, {
+        padding: [40, 40],
+        maxZoom: 15,
+      });
+    }
+  }, [map, points]);
+
   return null;
 }
 
@@ -36,6 +53,15 @@ const [avoidHighways, setAvoidHighways] = useState(false);
   function reset() {
     setPoints([]);
   }
+
+function confirmAssistantRoute(selection) {
+  setMode(selection.mode);
+  setAvoidHighways(selection.avoidHighways);
+  setPoints([
+    [selection.origin.lat, selection.origin.lng],
+    [selection.destination.lat, selection.destination.lng],
+  ]);
+}
 
   useEffect(() => {
     setRoute(null);
@@ -106,7 +132,7 @@ const [avoidHighways, setAvoidHighways] = useState(false);
           Click the map to select a start and destination. Click a third time
           to start over.
         </p>
-
+        <AssistantPanel onConfirm={confirmAssistantRoute} />
         <button onClick={reset}>Clear route</button>
         <label style={{ marginLeft: '1rem' }}>
           Optimize for:{' '}
@@ -179,7 +205,7 @@ const [avoidHighways, setAvoidHighways] = useState(false);
         />
 
         <MapClicks onSelect={selectPoint} />
-
+        <FitSelectedPoints points={points} />
         {points.map((point, index) => (
           <CircleMarker
             key={index}
