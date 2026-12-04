@@ -10,9 +10,22 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.mockito.ArgumentCaptor;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.hamcrest.Matchers.greaterThan;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 @WebMvcTest(RouteController.class)
 class RouteControllerTest {
+
+    @MockitoBean
+    private RouteCache routeCache;
 
     @Autowired
     private MockMvc mockMvc;
@@ -22,6 +35,8 @@ class RouteControllerTest {
 
     @BeforeEach
     void setUp() {
+        when(routeCache.get(anyString(), anyInt(), anyInt(), anyInt()))
+                .thenReturn(Optional.empty());
         // Directed graph:
         // 0 --120--> 1 --120--> 2
         // 0 ---------300-------> 2
@@ -307,5 +322,47 @@ class RouteControllerTest {
     void rejectsInvalidAvoidHighwaysValue() throws Exception {
         mockMvc.perform(routeRequest("dijkstra", "distance", "not-a-boolean"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cacheHitKeepsSnapDistancesSpecificToEachRequest() throws Exception {
+        // The fixture graph in setUp() has nodes 0, 1, and 2.
+        RouteCache.CachedRoute cached =
+                new RouteCache.CachedRoute(123.0, List.of(0, 2));
+
+        when(routeCache.get(anyString(), eq(0), eq(2), eq(3)))
+                .thenReturn(Optional.of(cached));
+
+        // Exact node coordinates: snap distances are zero.
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.distanceMeters").value(123.0))
+                .andExpect(jsonPath("$.startSnapDistanceMeters").value(0.0));
+
+        // Slightly different clicks snap to the same nodes.
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.97001")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.97201")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.distanceMeters").value(123.0))
+                .andExpect(jsonPath("$.startSnapDistanceMeters",
+                        greaterThan(0.0)));
+
+        ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+
+        verify(routeCache, times(2))
+                .get(keys.capture(), eq(0), eq(2), eq(3));
+
+        assertEquals(keys.getAllValues().get(0), keys.getAllValues().get(1));
+
+        // A cache hit should not write the route again.
+        verify(routeCache, never())
+                .put(anyString(), any(), anyInt(), anyInt(), anyInt());
     }
 }
