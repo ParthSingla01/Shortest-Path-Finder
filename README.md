@@ -135,6 +135,20 @@ inspection test requires `data/bangalore-classified.bin`; tests that need
 Bangalore JSON or binaries may be skipped when those files are absent. CI
 does not replace local testing against the full graph.
 
+## Route cache
+
+The Docker Compose setup includes Redis as a disposable route cache.
+Successful routes are cached for 15 minutes using the graph fingerprint,
+snapped node IDs, algorithm, optimization mode, and avoid-highways setting.
+
+Snap distances are calculated separately for each request. If Redis is
+unavailable, the backend calculates the route without the cache; requests
+may take longer while cache operations time out. Restarting Redis clears
+the cache in the supplied Compose setup.
+
+Redis has no host port published in this local configuration. The supplied
+setup is intended for local development, not production.
+
 ## Limitations
 
 - This is a prototype, not a navigation system. OSM access restrictions,

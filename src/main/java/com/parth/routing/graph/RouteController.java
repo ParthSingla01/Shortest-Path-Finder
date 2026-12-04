@@ -13,6 +13,22 @@ import java.util.List;
 
 @RestController
 public class RouteController {
+    private final RouteCache routeCache;
+
+    public RouteController(RouteCache routeCache) {
+        this.routeCache = routeCache;
+    }
+
+    private RoadGraph fingerprintSource;
+    private String fingerprint;
+
+    private synchronized String getFingerprint(RoadGraph source) {
+        if (fingerprint == null || fingerprintSource != source) {
+            fingerprint = GraphFingerprint.sha256(source);
+            fingerprintSource = source;
+        }
+        return fingerprint;
+    }
 
     @Value("${routing.graph.file:data/bangalore-graph.bin}")
     private String graphFile = "data/bangalore-graph.bin";
@@ -123,6 +139,44 @@ public class RouteController {
         String selectedAlgorithm = algorithm.toLowerCase(java.util.Locale.ROOT);
         String selectedMode = mode.toLowerCase(java.util.Locale.ROOT);
 
+        if (!List.of("dijkstra", "astar", "bidirectional")
+                .contains(selectedAlgorithm)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Unknown algorithm");
+        }
+
+        if (!List.of("distance", "time").contains(selectedMode)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Unknown mode. Use distance or time.");
+        }
+
+        String cacheKey = RouteCacheKey.of(
+                getFingerprint(g),
+                start,
+                end,
+                selectedAlgorithm,
+                selectedMode,
+                avoidHighways
+        );
+
+        var cached = routeCache.get(cacheKey, start, end, g.nodeCount);
+
+        if (cached.isPresent()) {
+            RouteCache.CachedRoute cachedRoute = cached.get();
+
+            List<Point> cachedPath = cachedRoute.path().stream()
+                    .map(node -> new Point(g.lat[node], g.lng[node]))
+                    .toList();
+
+            return new RouteResponse(
+                    "distance".equals(selectedMode) ? cachedRoute.cost() : null,
+                    "time".equals(selectedMode) ? cachedRoute.cost() : null,
+                    startSnapDistance,
+                    endSnapDistance,
+                    cachedPath
+            );
+        }
+
         Double distanceMeters = null;
         Double estimatedTimeSeconds = null;
         List<Integer> nodePath;
@@ -169,6 +223,18 @@ public class RouteController {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Unknown mode. Use distance or time.");
         }
+
+        Double optimizedCost = "distance".equals(selectedMode)
+                ? distanceMeters
+                : estimatedTimeSeconds;
+
+        routeCache.put(
+                cacheKey,
+                new RouteCache.CachedRoute(optimizedCost, nodePath),
+                start,
+                end,
+                g.nodeCount
+        );
 
         List<Point> path = nodePath.stream()
                 .map(node -> new Point(g.lat[node], g.lng[node]))
