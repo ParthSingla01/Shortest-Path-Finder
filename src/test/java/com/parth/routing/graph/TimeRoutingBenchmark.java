@@ -16,13 +16,18 @@ public class TimeRoutingBenchmark {
     public static void main(String[] args) throws Exception {
         int pairs = args.length > 0 ? Integer.parseInt(args[0]) : 50;
         long seed = args.length > 1 ? Long.parseLong(args[1]) : 2026L;
+        boolean avoidHighways = args.length > 2 && Boolean.parseBoolean(args[2]);
         int warmupPairs = 50;
         if (pairs <= 0) {
             throw new IllegalArgumentException("Number of pairs must be positive");
         }
 
         RoadGraph graph = GraphLoader.loadBinary(
-                Path.of("data/bangalore-graph.bin"));
+                Path.of("data/bangalore-classified.bin"));
+
+        if (avoidHighways && !graph.hasRoadFlags()) {
+            throw new IllegalStateException("Graph has no road classifications");
+        }
 
         if (graph.nodeCount == 0) {
             throw new IllegalStateException("Graph is empty");
@@ -43,7 +48,7 @@ public class TimeRoutingBenchmark {
             int end = random.nextInt(graph.nodeCount);
 
             for (int algorithm = 0; algorithm < NAMES.length; algorithm++) {
-                run(algorithm, graph, reverse, start, end);
+                run(algorithm, graph, reverse, start, end, avoidHighways);
             }
         }
 
@@ -63,7 +68,7 @@ public class TimeRoutingBenchmark {
             // Rotate the order in which algorithms are measured.
             for (int offset = 0; offset < NAMES.length; offset++) {
                 int algorithm = (i + offset) % NAMES.length;
-                results[algorithm] = run(algorithm, graph, reverse, start, end);
+                results[algorithm] = run(algorithm, graph, reverse, start, end, avoidHighways);
                 times[algorithm][i] = results[algorithm].nanos();
             }
 
@@ -99,6 +104,13 @@ public class TimeRoutingBenchmark {
         System.out.printf("%nReachable: %d; unreachable: %d; issues: %d%n",
                 reachable, unreachable, issues);
 
+        System.out.printf("Graph fingerprint: %s%n", GraphFingerprint.sha256(graph));
+        System.out.printf("Avoid highways: %s%n", avoidHighways);
+        System.out.printf("Java: %s; OS: %s %s%n",
+                System.getProperty("java.version"),
+                System.getProperty("os.name"),
+                System.getProperty("os.arch"));
+
         for (int i = 0; i < NAMES.length; i++) {
             printTiming(NAMES[i], times[i]);
         }
@@ -110,15 +122,18 @@ public class TimeRoutingBenchmark {
     }
 
     private static TimedRun run(
-            int algorithm, RoadGraph graph, RoadGraph reverse, int start, int end) {
+            int algorithm, RoadGraph graph, RoadGraph reverse,
+            int start, int end, boolean avoidHighways) {
 
         long started = System.nanoTime();
 
         Optional<Dijkstra.TimeResult> result = switch (algorithm) {
-            case 0 -> Dijkstra.shortestTravelTime(graph, start, end);
-            case 1 -> AStar.shortestTravelTime(graph, start, end);
+            case 0 -> Dijkstra.shortestTravelTime(
+                    graph, start, end, avoidHighways);
+            case 1 -> AStar.shortestTravelTime(
+                    graph, start, end, avoidHighways);
             case 2 -> BidirectionalDijkstra.shortestTravelTime(
-                    graph, reverse, start, end);
+                    graph, reverse, start, end, avoidHighways);
             default -> throw new IllegalArgumentException("Unknown algorithm");
         };
 
