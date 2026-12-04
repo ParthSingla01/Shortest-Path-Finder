@@ -7,6 +7,9 @@ services:
     environment:
       ROUTING_GRAPH_FILE: /app/data/bangalore-classified.bin
       SPRING_DATA_REDIS_HOST: redis
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEOAPIFY_API_KEY: "${GEOAPIFY_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-3.5-flash-lite}"
     volumes:
       - "./data:/app/data:ro"
 
