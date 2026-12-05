@@ -22,8 +22,12 @@ public class TimeRoutingBenchmark {
             throw new IllegalArgumentException("Number of pairs must be positive");
         }
 
-        RoadGraph graph = GraphLoader.loadBinary(
-                Path.of("data/bangalore-classified.bin"));
+        Path graphPath = args.length > 3
+                ? Path.of(args[3])
+                : Path.of("data/bangalore-classified.bin");
+
+        System.out.printf("Graph file: %s%n", graphPath.toAbsolutePath().normalize());
+        RoadGraph graph = GraphLoader.loadBinary(graphPath);
 
         if (avoidHighways && !graph.hasRoadFlags()) {
             throw new IllegalStateException("Graph has no road classifications");
