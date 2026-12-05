@@ -29,6 +29,71 @@ afterEach(() => {
 });
 
 describe('AssistantPanel', () => {
+    it('shows provider metadata without treating it as verification', async () => {
+      const user = userEvent.setup();
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...routeResponse,
+          originCandidates: [{
+            ...routeResponse.originCandidates[0],
+            resultType: 'amenity',
+            confidence: 0.5,
+            matchType: 'full_match',
+          }],
+          destinationCandidates: [{
+            ...routeResponse.destinationCandidates[0],
+            resultType: 'street',
+            confidence: 0,
+          }],
+        }),
+      }));
+
+      render(<AssistantPanel onConfirm={vi.fn()} />);
+
+      await user.type(screen.getByLabelText('Route request'), 'A to B');
+      await user.click(screen.getByRole('button', { name: 'Find places' }));
+
+      expect(await screen.findByRole('option', {
+        name: /Indiranagar station.*Type: amenity.*confidence: 0.50 \/ 1/i,
+      })).toBeInTheDocument();
+
+      expect(screen.getByRole('option', {
+        name: /MG Road station.*Type: street.*confidence: 0.00 \/ 1/i,
+      })).toBeInTheDocument();
+
+      expect(screen.getByText(/confidence is a provider score/i))
+        .toBeInTheDocument();
+    });
+
+    it('lets the user reject all suggestions without confirming a route', async () => {
+      const user = userEvent.setup();
+      const onConfirm = vi.fn();
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => routeResponse,
+      }));
+
+      render(<AssistantPanel onConfirm={onConfirm} />);
+
+      const request = screen.getByLabelText('Route request');
+      await user.type(request, 'A to B');
+      await user.click(screen.getByRole('button', { name: 'Find places' }));
+
+      await screen.findByLabelText('Origin');
+      await user.click(screen.getByRole('button', {
+        name: 'None of these locations is correct',
+      }));
+
+      expect(screen.queryByRole('button', { name: 'Confirm and find route' }))
+        .not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(/edit the request/i);
+      expect(request).toHaveFocus();
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
   it('requires location selection and confirms reviewed options', async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

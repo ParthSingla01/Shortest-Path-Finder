@@ -16,7 +16,8 @@ class GeoapifyGeocoderLiveTest {
         assumeTrue(key != null && !key.isBlank(),
                 "GEOAPIFY_API_KEY is not set for this test");
 
-        GeoapifyGeocoder geocoder = new GeoapifyGeocoder(key);
+        GeoapifyGeocoder geocoder = new GeoapifyGeocoder(
+        key, "12.80,77.35,13.25,77.85");
         var candidates = geocoder.search("Indiranagar Metro Station, Bengaluru");
 
         assertFalse(candidates.isEmpty(),

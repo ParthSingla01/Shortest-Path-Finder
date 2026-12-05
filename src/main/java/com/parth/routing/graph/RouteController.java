@@ -6,7 +6,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.factory.annotation.Value;
-
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -87,6 +88,32 @@ public class RouteController {
             List<Point> path
     ) {}
 
+    public record SnapDistanceError(
+            String code,
+            boolean startTooFar,
+            boolean endTooFar
+    ) {}
+
+    private static final class SnapDistanceException extends RuntimeException {
+        final boolean startTooFar;
+        final boolean endTooFar;
+
+        SnapDistanceException(boolean startTooFar, boolean endTooFar) {
+            this.startTooFar = startTooFar;
+            this.endTooFar = endTooFar;
+        }
+    }
+
+    @ExceptionHandler(SnapDistanceException.class)
+    ResponseEntity<SnapDistanceError> handleSnapDistance(
+            SnapDistanceException exception) {
+        return ResponseEntity.badRequest().body(new SnapDistanceError(
+                "SNAP_TOO_FAR",
+                exception.startTooFar,
+                exception.endTooFar
+        ));
+    }
+
     @GetMapping("/api/route")
     public RouteResponse route(
             @RequestParam("startLat") double startLat,
@@ -128,12 +155,11 @@ public class RouteController {
         double endSnapDistance = GraphLoader.haversineMeters(
                 endLat, endLng, g.lat[end], g.lng[end]);
 
-        if (startSnapDistance > MAX_SNAP_DISTANCE_METERS
-                || endSnapDistance > MAX_SNAP_DISTANCE_METERS) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "A point is too far from the road graph"
-            );
+        boolean startTooFar = startSnapDistance > MAX_SNAP_DISTANCE_METERS;
+        boolean endTooFar = endSnapDistance > MAX_SNAP_DISTANCE_METERS;
+
+        if (startTooFar || endTooFar) {
+            throw new SnapDistanceException(startTooFar, endTooFar);
         }
 
         String selectedAlgorithm = algorithm.toLowerCase(java.util.Locale.ROOT);

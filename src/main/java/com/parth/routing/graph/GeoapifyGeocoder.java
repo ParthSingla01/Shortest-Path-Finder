@@ -24,7 +24,20 @@ public class GeoapifyGeocoder {
     private static final String SEARCH_URL =
             "https://api.geoapify.com/v1/geocode/search";
 
-    public record PlaceCandidate(String label, double lat, double lng) {}
+    public record PlaceCandidate(
+            String label,
+            double lat,
+            double lng,
+            String resultType,
+            Double confidence,
+            String matchType
+    ) {
+        // Keeps existing Java callers and tests using three arguments working.
+        public PlaceCandidate(String label, double lat, double lng) {
+            this(label, lat, lng, null, null, null);
+        }
+    }
+
 
     @FunctionalInterface
     interface Transport {
@@ -32,18 +45,39 @@ public class GeoapifyGeocoder {
     }
 
     private final String apiKey;
+    private final GeocodeBounds bounds;
     private final Transport transport;
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Autowired
     public GeoapifyGeocoder(
-            @Value("${GEOAPIFY_API_KEY:}") String apiKey) {
-        this(apiKey, new HttpTransport());
+            @Value("${GEOAPIFY_API_KEY:}") String apiKey,
+            @Value("${ROUTING_SEARCH_BOUNDS:}") String configuredBounds) {
+        this(apiKey, configuredBounds, new HttpTransport());
     }
 
-    // Package-private constructor for unit tests.
+    /**
+     * Direct construction outside Spring. Bounds must be supplied through the
+     * environment or assistant searches will be unavailable.
+     */
+    public GeoapifyGeocoder(String apiKey) {
+        this(apiKey, System.getenv("ROUTING_SEARCH_BOUNDS"), new HttpTransport());
+    }
+
+    // Preserves the existing test-transport constructor signature.
     GeoapifyGeocoder(String apiKey, Transport transport) {
+        this(apiKey, "", transport);
+    }
+
+    // Package-private constructor for tests.
+    GeoapifyGeocoder(
+            String apiKey,
+            String configuredBounds,
+            Transport transport) {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.bounds = configuredBounds == null || configuredBounds.isBlank()
+                ? null
+                : GeocodeBounds.parse(configuredBounds);
         this.transport = transport;
     }
 
@@ -58,15 +92,24 @@ public class GeoapifyGeocoder {
                     "Geoapify API key is not configured");
         }
 
+        if (bounds == null) {
+            throw new IllegalStateException(
+                    "Geocode search bounds are not configured");
+        }
+
         String encodedQuery = URLEncoder.encode(
                 query.trim(), StandardCharsets.UTF_8);
 
-        // Limit results to India and prefer locations near central Bangalore.
-        // This bias does not guarantee the result is inside the road graph.
+        String encodedFilter = URLEncoder.encode(
+                bounds.geoapifyFilter(), StandardCharsets.UTF_8);
+
+        String encodedBias = URLEncoder.encode(
+                bounds.geoapifyBias(), StandardCharsets.UTF_8);
+
         URI uri = URI.create(SEARCH_URL
                 + "?text=" + encodedQuery
-                + "&filter=countrycode%3Ain"
-                + "&bias=proximity%3A77.5946%2C12.9716"
+                + "&filter=" + encodedFilter
+                + "&bias=" + encodedBias
                 + "&format=json&limit=5");
 
         String responseJson = transport.get(uri, apiKey);
@@ -106,14 +149,44 @@ public class GeoapifyGeocoder {
 
             if (label.isEmpty() || label.length() > 500
                     || !Double.isFinite(lat) || lat < -90 || lat > 90
-                    || !Double.isFinite(lng) || lng < -180 || lng > 180) {
+                    || !Double.isFinite(lng) || lng < -180 || lng > 180
+                    || !bounds.contains(lat, lng)) {
                 continue;
             }
 
-            candidates.add(new PlaceCandidate(label, lat, lng));
+            JsonNode rank = result.path("rank");
+
+            candidates.add(new PlaceCandidate(
+                    label,
+                    lat,
+                    lng,
+                    optionalText(result.path("result_type")),
+                    optionalConfidence(rank.path("confidence")),
+                    optionalText(rank.path("match_type"))
+            ));
         }
 
         return List.copyOf(candidates);
+    }
+
+    private static String optionalText(JsonNode node) {
+        if (!node.isString()) {
+            return null;
+        }
+
+        String value = node.asString().trim();
+        return value.isEmpty() || value.length() > 80 ? null : value;
+    }
+
+    private static Double optionalConfidence(JsonNode node) {
+        if (!node.isNumber()) {
+            return null;
+        }
+
+        double value = node.doubleValue();
+        return Double.isFinite(value) && value >= 0 && value <= 1
+                ? value
+                : null;
     }
 
     private static final class HttpTransport implements Transport {

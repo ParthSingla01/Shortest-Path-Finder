@@ -91,3 +91,64 @@ it('uses the confirmed assistant selection to request and render a route', async
     { padding: [40, 40], maxZoom: 15 }
   );
 });
+
+it.each([
+  [
+    { startTooFar: true, endTooFar: false },
+    /start point is more than 2 km/i,
+  ],
+  [
+    { startTooFar: false, endTooFar: true },
+    /destination is more than 2 km/i,
+  ],
+  [
+    { startTooFar: true, endTooFar: true },
+    /both selected points are more than 2 km/i,
+  ],
+])('shows the appropriate snap-distance error', async (flags, message) => {
+  const user = userEvent.setup();
+
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false,
+    status: 400,
+    json: async () => ({ code: 'SNAP_TOO_FAR', ...flags }),
+  }));
+
+  render(<App />);
+  await user.click(screen.getByRole('button', { name: 'Confirm mock route' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(screen.queryByTestId('route-polyline')).not.toBeInTheDocument();
+});
+
+it('does not treat an unrelated HTTP 400 as a snap-distance error', async () => {
+  const user = userEvent.setup();
+
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false,
+    status: 400,
+    json: async () => ({ code: 'OTHER_ERROR' }),
+  }));
+
+  render(<App />);
+  await user.click(screen.getByRole('button', { name: 'Confirm mock route' }));
+
+  expect(await screen.findByRole('alert'))
+    .toHaveTextContent('Route request failed (HTTP 400)');
+});
+
+it('explains the default download area and its limitations', () => {
+  render(<App />);
+
+  const notice = screen.getByText(
+    /default Bangalore download area includes the airport area/i
+  );
+
+  expect(notice).toHaveTextContent(/roads near the boundary may be incomplete/i);
+  expect(notice).toHaveTextContent(
+    /points more than 2 km from a graph node are rejected/i
+  );
+  expect(notice).toHaveTextContent(
+    /a closer snap does not guarantee a route or confirm road access/i
+  );
+});

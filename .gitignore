@@ -5,6 +5,13 @@ data/*.json
 data/*.bin
 !data/.gitkeep
 
+
+# Local conversion files
+data/*.idx
+data/*.partial
+data/__pycache__/
+data/compose-metro-test.yaml
+
 # ---- Java / Maven ----
 target/
 *.class

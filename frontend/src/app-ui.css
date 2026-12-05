@@ -1,0 +1,240 @@
+/* Shortest Path Finder: self-contained application styling. */
+.routing-app {
+  --ui-bg: #081423;
+  --ui-panel: #0e1f32;
+  --ui-card: #14283e;
+  --ui-border: #2a4056;
+  --ui-text: #edf5fb;
+  --ui-muted: #a9bdce;
+  --ui-accent: #4ee1c1;
+  display: grid;
+  grid-template-columns: minmax(360px, 450px) minmax(0, 1fr);
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.routing-app, .routing-app * { box-sizing: border-box; }
+
+body { margin: 0; }
+
+.routing-app .route-controls {
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: 30px 26px 36px;
+  background: var(--ui-panel);
+  border-right: 1px solid var(--ui-border);
+  scrollbar-color: #456078 transparent;
+  scrollbar-width: thin;
+}
+
+.routing-app .route-controls > h1 {
+  margin: 0 0 10px;
+  color: #f5fbff;
+  font-size: clamp(1.65rem, 2.1vw, 2.05rem);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  font-weight: 760;
+}
+
+.routing-app .route-controls > h1::before {
+  display: block;
+  margin-bottom: 13px;
+  color: var(--ui-accent);
+  content: "BENGALURU  /  ROAD ROUTING";
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1.3;
+}
+
+.routing-app .route-controls > p:not(.route-result):not(.route-error):not(.route-loading) {
+  margin: 9px 0;
+  color: var(--ui-muted);
+  font-size: 0.83rem;
+  line-height: 1.55;
+}
+
+.routing-app .assistant-panel {
+  margin: 23px 0 20px;
+  padding: 20px;
+  border: 1px solid #314b60;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #172d43, #122438);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 12%);
+}
+
+.routing-app .assistant-panel h2 {
+  margin: 0 0 6px;
+  color: #f1f8fd;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.routing-app .assistant-panel p {
+  color: #bed0de;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.routing-app .assistant-panel strong { color: #ecf7ff; }
+
+.routing-app label {
+  color: #d7e6ef;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.routing-app textarea,
+.routing-app select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #425b70;
+  border-radius: 10px;
+  background: #0b1928;
+  color: #ecf7ff;
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.routing-app textarea { min-height: 100px; resize: vertical; }
+.routing-app textarea::placeholder { color: #88a0b2; opacity: 1; }
+.routing-app select { min-height: 42px; text-overflow: ellipsis; }
+.routing-app option { background: #0b1928; color: #ecf7ff; }
+
+.routing-app button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 10px 15px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--ui-accent);
+  color: #062b2b;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 750;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+
+.routing-app button:hover:not(:disabled) { background: #79efd6; }
+.routing-app button:active:not(:disabled) { transform: translateY(1px); }
+.routing-app button:disabled { cursor: not-allowed; opacity: 0.48; }
+.routing-app button:focus-visible,
+.routing-app select:focus-visible,
+.routing-app textarea:focus-visible,
+.routing-app input:focus-visible {
+  outline: 3px solid #7adff2;
+  outline-offset: 2px;
+}
+
+.routing-app .assistant-panel form button { width: 100%; margin-top: 12px; }
+.routing-app .assistant-panel button[type="button"] { width: 100%; }
+.routing-app .assistant-panel button[type="button"]:last-of-type {
+  border-color: #48657c;
+  background: transparent;
+  color: #d7eaf2;
+}
+.routing-app .assistant-panel button[type="button"]:last-of-type:hover:not(:disabled) {
+  border-color: #75d6c4;
+  background: #1b3447;
+}
+
+.routing-app .assistant-panel [role="status"] {
+  padding: 10px 12px;
+  border-left: 3px solid var(--ui-accent);
+  border-radius: 5px;
+  background: #102d39;
+  color: #d8faf2;
+}
+.routing-app .assistant-panel [role="alert"] { color: #ffb5ac !important; }
+
+.routing-app .route-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: #10243a;
+}
+
+.routing-app .route-options > button {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-color: #4a667c;
+  background: transparent;
+  color: #e2edf4;
+}
+.routing-app .route-options > button:hover:not(:disabled) { background: #1b3447; }
+.routing-app .route-options > label { min-width: 0; }
+.routing-app .route-options > label:last-of-type {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.routing-app input[type="checkbox"] { width: 17px; height: 17px; accent-color: #4ee1c1; }
+
+.routing-app .route-result,
+.routing-app .route-error,
+.routing-app .route-loading {
+  margin: 16px 0 0;
+  padding: 14px 15px;
+  border: 1px solid #36576a;
+  border-radius: 12px;
+  background: #102d39;
+  color: #d7edf0;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.routing-app .route-result strong { color: #76efd5; font-size: 1.06rem; }
+.routing-app .route-error { border-color: #a45e5e; background: #432a31; color: #ffd4ce; }
+
+.routing-app .route-map.leaflet-container {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #d6e1df;
+  font-family: inherit;
+}
+.routing-app .leaflet-control-zoom { border: 0; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); }
+.routing-app .leaflet-control-zoom a { color: #102b3d; }
+
+@media (max-width: 800px) {
+  .routing-app { display: flex; flex-direction: column; height: auto; min-height: 100vh; overflow: visible; }
+  .routing-app .route-controls { height: auto; overflow: visible; padding: 24px 18px 28px; border-right: 0; }
+  .routing-app .route-map.leaflet-container { height: 62vh; min-height: 380px; }
+}
+
+@media (max-width: 390px) {
+  .routing-app .route-controls { padding: 20px 14px 24px; }
+  .routing-app .assistant-panel { padding: 16px; }
+  .routing-app .route-options { grid-template-columns: 1fr; }
+  .routing-app .route-options > button,
+  .routing-app .route-options > label:last-of-type { grid-column: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .routing-app button { transition: none; }
+}

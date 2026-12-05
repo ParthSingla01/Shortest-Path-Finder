@@ -5,11 +5,13 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      ROUTING_GRAPH_FILE: /app/data/bangalore-classified.bin
+      ROUTING_GRAPH_FILE: /app/data/bangalore-metro-airport-261130-classified.bin
+      ROUTING_SEARCH_BOUNDS: "12.80,77.35,13.25,77.85"
       SPRING_DATA_REDIS_HOST: redis
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       GEOAPIFY_API_KEY: "${GEOAPIFY_API_KEY:-}"
       GEMINI_MODEL: "${GEMINI_MODEL:-gemini-3.5-flash-lite}"
+
     volumes:
       - "./data:/app/data:ro"
 

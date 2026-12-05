@@ -15,6 +15,27 @@ function validCandidate(candidate) {
   );
 }
 
+function candidateLabel(candidate) {
+  const details = [];
+
+  if (typeof candidate.resultType === 'string' && candidate.resultType.trim()) {
+    details.push(`Type: ${candidate.resultType}`);
+  }
+
+  if (
+    typeof candidate.confidence === 'number' &&
+    Number.isFinite(candidate.confidence) &&
+    candidate.confidence >= 0 &&
+    candidate.confidence <= 1
+  ) {
+    details.push(`Geoapify confidence: ${candidate.confidence.toFixed(2)} / 1`);
+  } else {
+    details.push('Geoapify confidence unavailable');
+  }
+
+  return `${candidate.label} — ${details.join('; ')}`;
+}
+
 export default function AssistantPanel({ onConfirm }) {
   const [message, setMessage] = useState('');
   const [result, setResult] = useState(null);
@@ -25,6 +46,8 @@ export default function AssistantPanel({ onConfirm }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const requestRef = useRef(null);
+  const [retryHelp, setRetryHelp] = useState(false);
+  const messageRef = useRef(null);
 
   useEffect(() => {
     return () => requestRef.current?.abort();
@@ -44,7 +67,7 @@ export default function AssistantPanel({ onConfirm }) {
 
   async function submit(event) {
     event.preventDefault();
-
+    setRetryHelp(false);
     if (!message.trim()) {
       setError('Enter a route request.');
       return;
@@ -135,16 +158,17 @@ export default function AssistantPanel({ onConfirm }) {
     });
   }
 
+function rejectCandidates() {
+  setResult(null);
+  setOriginIndex('');
+  setDestinationIndex('');
+  setError('');
+  setRetryHelp(true);
+  messageRef.current?.focus();
+}
+
   return (
-    <section
-      aria-labelledby="assistant-title"
-      style={{
-        margin: '1rem 0',
-        padding: '1rem',
-        border: '1px solid #ccc',
-        borderRadius: '8px',
-      }}
-    >
+    <section className="assistant-panel" aria-labelledby="assistant-title">
       <h2 id="assistant-title" style={{ marginTop: 0 }}>
         Route assistant
       </h2>
@@ -158,6 +182,7 @@ export default function AssistantPanel({ onConfirm }) {
         <label htmlFor="assistant-message">Route request</label>
         <br />
         <textarea
+        ref={messageRef}
           id="assistant-message"
           value={message}
           onChange={(event) => updateMessage(event.target.value)}
@@ -171,6 +196,14 @@ export default function AssistantPanel({ onConfirm }) {
           {loading ? 'Finding places...' : 'Find places'}
         </button>
       </form>
+
+      {retryHelp && (
+        <p role="status">
+          Edit the request above with a clearer place name, then select Find places
+          again. Alternatively, use Clear route and select both points on the map.
+          Any route already shown has not changed.
+        </p>
+      )}
 
       {loading && <p role="status">Interpreting request and searching places...</p>}
       {error && <p role="alert" style={{ color: 'crimson' }}>{error}</p>}
@@ -202,6 +235,10 @@ export default function AssistantPanel({ onConfirm }) {
             <p>No destination matches found. Try a more specific request.</p>
           )}
 
+            <p>
+              Geoapify confidence is a provider score, not verification that a place
+              or entrance is correct. Review the full label before selecting it.
+            </p>
           <label htmlFor="assistant-origin">Origin</label>
           <br />
           <select
@@ -212,7 +249,7 @@ export default function AssistantPanel({ onConfirm }) {
             <option value="">Select an origin</option>
             {result.origins.map((candidate, index) => (
               <option key={index} value={String(index)}>
-                {candidate.label}
+                {candidateLabel(candidate)}
               </option>
             ))}
           </select>
@@ -229,7 +266,7 @@ export default function AssistantPanel({ onConfirm }) {
             <option value="">Select a destination</option>
             {result.destinations.map((candidate, index) => (
               <option key={index} value={String(index)}>
-                {candidate.label}
+                {candidateLabel(candidate)}
               </option>
             ))}
           </select>
@@ -265,6 +302,10 @@ export default function AssistantPanel({ onConfirm }) {
           >
             Confirm and find route
           </button>
+                    {' '}
+                    <button type="button" onClick={rejectCandidates}>
+                      None of these locations is correct
+                    </button>
         </div>
       )}
     </section>
