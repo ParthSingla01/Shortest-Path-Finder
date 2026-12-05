@@ -365,4 +365,82 @@ class RouteControllerTest {
         verify(routeCache, never())
                 .put(anyString(), any(), anyInt(), anyInt(), anyInt());
     }
+
+    @Test
+    void reportsStartWhenOnlyStartIsTooFar() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "20")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SNAP_TOO_FAR"))
+                .andExpect(jsonPath("$.startTooFar").value(true))
+                .andExpect(jsonPath("$.endTooFar").value(false));
+
+        verify(routeCache, never())
+                .get(anyString(), anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void reportsDestinationWhenOnlyDestinationIsTooFar() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.970")
+                        .param("startLng", "77.600")
+                        .param("endLat", "20")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SNAP_TOO_FAR"))
+                .andExpect(jsonPath("$.startTooFar").value(false))
+                .andExpect(jsonPath("$.endTooFar").value(true));
+
+        verify(routeCache, never())
+                .get(anyString(), anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void reportsBothEndpointsWhenBothAreTooFar() throws Exception {
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "20")
+                        .param("startLng", "77.600")
+                        .param("endLat", "21")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SNAP_TOO_FAR"))
+                .andExpect(jsonPath("$.startTooFar").value(true))
+                .andExpect(jsonPath("$.endTooFar").value(true));
+
+        verify(routeCache, never())
+                .get(anyString(), anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void acceptsStartJustUnderSnapLimit() throws Exception {
+        // Approximately 1.98 km south of fixture node 0.
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.9522")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.startSnapDistanceMeters",
+                        greaterThan(1900.0)));
+    }
+
+    @Test
+    void rejectsStartJustOverSnapLimit() throws Exception {
+        // Approximately 2.02 km south of fixture node 0.
+        mockMvc.perform(get("/api/route")
+                        .param("startLat", "12.9518")
+                        .param("startLng", "77.600")
+                        .param("endLat", "12.972")
+                        .param("endLng", "77.600"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SNAP_TOO_FAR"))
+                .andExpect(jsonPath("$.startTooFar").value(true))
+                .andExpect(jsonPath("$.endTooFar").value(false));
+
+        verify(routeCache, never())
+                .get(anyString(), anyInt(), anyInt(), anyInt());
+    }
 }

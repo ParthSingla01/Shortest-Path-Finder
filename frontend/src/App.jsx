@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AssistantPanel from './AssistantPanel';
+import './app-ui.css';
 import {
   CircleMarker,
   MapContainer,
@@ -93,6 +94,43 @@ function confirmAssistantRoute(selection) {
         });
 
         if (!response.ok) {
+          if (response.status === 400) {
+            let body = null;
+
+            try {
+              body = await response.json();
+            } catch {
+              // An unrelated error may not have a JSON response body.
+              if (controller.signal.aborted) return;
+            }
+
+            if (controller.signal.aborted) return;
+
+            if (
+              body?.code === 'SNAP_TOO_FAR' &&
+              typeof body.startTooFar === 'boolean' &&
+              typeof body.endTooFar === 'boolean'
+            ) {
+              if (body.startTooFar && body.endTooFar) {
+                throw new Error(
+                  'Both selected points are more than 2 km from the road graph. Try different points.'
+                );
+              }
+
+              if (body.startTooFar) {
+                throw new Error(
+                  'The start point is more than 2 km from the road graph. Try a different start.'
+                );
+              }
+
+              if (body.endTooFar) {
+                throw new Error(
+                  'The destination is more than 2 km from the road graph. Try a different destination.'
+                );
+              }
+            }
+          }
+
           if (response.status === 404 && avoidHighways) {
             throw new Error(
               'No route found while avoiding highways. Try different points.'
@@ -122,8 +160,8 @@ function confirmAssistantRoute(selection) {
   }, [points, algorithm, mode, avoidHighways]);
 
   return (
-    <div style={{ fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ padding: '1rem' }}>
+    <div className="routing-app">
+      <div className="route-controls">
         <h1 style={{ margin: '0 0 0.5rem' }}>
           Shortest Path Finder — Bangalore
         </h1>
@@ -132,7 +170,14 @@ function confirmAssistantRoute(selection) {
           Click the map to select a start and destination. Click a third time
           to start over.
         </p>
+        <p>
+          The default Bangalore download area includes the airport area. Coverage
+          depends on the graph data, and roads near the boundary may be incomplete.
+          Points more than 2 km from a graph node are rejected; a closer snap does
+          not guarantee a route or confirm road access.
+        </p>
         <AssistantPanel onConfirm={confirmAssistantRoute} />
+        <div className="route-options">
         <button onClick={reset}>Clear route</button>
         <label style={{ marginLeft: '1rem' }}>
           Optimize for:{' '}
@@ -165,12 +210,13 @@ function confirmAssistantRoute(selection) {
           />{' '}
           Avoid highways
         </label>
+        </div>
 
         {loading && <p>Finding route...</p>}
-        {error && <p style={{ color: 'crimson' }}>{error}</p>}
+        {error && <p role="alert" style={{ color: 'crimson' }}>{error}</p>}
 
         {route && (
-          <p>
+          <p className="route-result">
             {route.distanceMeters != null && (
               <>
                 Road distance:{' '}
@@ -197,7 +243,7 @@ function confirmAssistantRoute(selection) {
       <MapContainer
         center={[12.9716, 77.5946]}
         zoom={13}
-        style={{ height: '75vh', width: '100%' }}
+        className="route-map"
       >
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

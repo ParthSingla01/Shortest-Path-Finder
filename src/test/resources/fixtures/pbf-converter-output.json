@@ -1,0 +1,4 @@
+{"elements":[
+{"type":"way","id":10,"nodes":[1,2],"geometry":[{"lat":12.97,"lon":77.6},{"lat":12.971,"lon":77.6}],"tags":{"highway":"primary","oneway":"-1","motorroad":"yes"}},
+{"type":"way","id":11,"nodes":[2,3],"geometry":[{"lat":12.971,"lon":77.6},{"lat":12.972,"lon":77.6}],"tags":{"highway":"residential"}}
+]}
