@@ -105,7 +105,7 @@ public class RouteController {
     }
 
     @ExceptionHandler(SnapDistanceException.class)
-    public ResponseEntity<SnapDistanceError> handleSnapDistance(
+    ResponseEntity<SnapDistanceError> handleSnapDistance(
             SnapDistanceException exception) {
         return ResponseEntity.badRequest().body(new SnapDistanceError(
                 "SNAP_TOO_FAR",

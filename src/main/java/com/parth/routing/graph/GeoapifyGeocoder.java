@@ -149,7 +149,7 @@ public class GeoapifyGeocoder {
 
             if (label.isEmpty() || label.length() > 500
                     || !Double.isFinite(lat) || lat < -90 || lat > 90
-                    || !Double.isFinite(lng) || lng < -180 || lng > 180 || !Double.isFinite(lng) || lng < -180 || lng > 180
+                    || !Double.isFinite(lng) || lng < -180 || lng > 180
                     || !bounds.contains(lat, lng)) {
                 continue;
             }
