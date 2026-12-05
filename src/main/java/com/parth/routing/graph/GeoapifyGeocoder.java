@@ -30,11 +30,17 @@ public class GeoapifyGeocoder {
             double lng,
             String resultType,
             Double confidence,
-            String matchType
+            String matchType,
+            String sourceAttribution
     ) {
-        // Keeps existing Java callers and tests using three arguments working.
+        // Preserve the existing constructors for callers that don't have metadata.
         public PlaceCandidate(String label, double lat, double lng) {
-            this(label, lat, lng, null, null, null);
+            this(label, lat, lng, null, null, null, null);
+        }
+
+        public PlaceCandidate(String label, double lat, double lng,
+                              String resultType, Double confidence, String matchType) {
+            this(label, lat, lng, resultType, confidence, matchType, null);
         }
     }
 
@@ -162,7 +168,8 @@ public class GeoapifyGeocoder {
                     lng,
                     optionalText(result.path("result_type")),
                     optionalConfidence(rank.path("confidence")),
-                    optionalText(rank.path("match_type"))
+                    optionalText(rank.path("match_type")),
+                    optionalAttribution(result.path("datasource").path("attribution"))
             ));
         }
 
@@ -176,6 +183,12 @@ public class GeoapifyGeocoder {
 
         String value = node.asString().trim();
         return value.isEmpty() || value.length() > 80 ? null : value;
+    }
+
+    private static String optionalAttribution(JsonNode node) {
+        if (!node.isString()) return null;
+        String value = node.asString().trim();
+        return value.isEmpty() || value.length() > 500 ? null : value;
     }
 
     private static Double optionalConfidence(JsonNode node) {

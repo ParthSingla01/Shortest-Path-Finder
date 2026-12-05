@@ -178,6 +178,13 @@ function rejectCandidates() {
         sent to Geoapify. Avoid entering sensitive information.
       </p>
 
+      <p>
+        Place search powered by{' '}
+        <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">
+          Geoapify
+        </a>.
+      </p>
+
       <form onSubmit={submit}>
         <label htmlFor="assistant-message">Route request</label>
         <br />
@@ -239,6 +246,14 @@ function rejectCandidates() {
               Geoapify confidence is a provider score, not verification that a place
               or entrance is correct. Review the full label before selecting it.
             </p>
+          <p>
+            Place-data attribution:{' '}
+            {Array.from(new Set(
+              [...result.origins, ...result.destinations]
+                .map((candidate) => candidate.sourceAttribution)
+                .filter((credit) => typeof credit === 'string' && credit.trim())
+            )).join('; ') || 'Data-source attribution unavailable'}
+          </p>
           <label htmlFor="assistant-origin">Origin</label>
           <br />
           <select

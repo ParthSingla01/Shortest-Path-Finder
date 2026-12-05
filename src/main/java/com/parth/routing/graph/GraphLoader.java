@@ -2,7 +2,7 @@ package com.parth.routing.graph;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -213,7 +213,7 @@ public class GraphLoader {
 
     public static RoadGraph loadBinary(Path file) throws IOException {
         try (InputStream fis = Files.newInputStream(file);
-             DataInputStream in = new DataInputStream(fis)) {
+             DataInputStream in = new DataInputStream(new BufferedInputStream(fis))) {
 
             int first = in.readInt();
             int n;
