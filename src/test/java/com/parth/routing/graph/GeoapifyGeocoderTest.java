@@ -181,6 +181,7 @@ class GeoapifyGeocoderTest {
                         "lat": 13.2003265,
                         "lon": 77.7096708,
                         "result_type": "amenity",
+                        "datasource": {"attribution": "© OpenStreetMap contributors"},
                         "rank": {
                           "confidence": 0.5,
                           "match_type": "full_match"
@@ -195,6 +196,7 @@ class GeoapifyGeocoderTest {
         assertNotNull(candidate.confidence());
         assertEquals(0.5, candidate.confidence().doubleValue(), 0.000001);
         assertEquals("full_match", candidate.matchType());
+        assertEquals("© OpenStreetMap contributors", candidate.sourceAttribution());
     }
 
     @Test
@@ -221,5 +223,6 @@ class GeoapifyGeocoderTest {
         assertNull(candidate.resultType());
         assertNull(candidate.confidence());
         assertNull(candidate.matchType());
+        assertNull(candidate.sourceAttribution());
     }
 }

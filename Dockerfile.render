@@ -1,0 +1,37 @@
+# Build the React frontend. The existing local Compose Dockerfiles are unchanged.
+FROM node:22-alpine AS frontend-build
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/index.html frontend/vite.config.js ./
+COPY frontend/src ./src
+RUN npm run build
+
+# Retrieve the published graph at build time; do not accept a corrupt or changed file.
+FROM alpine:3.22 AS graph
+RUN apk add --no-cache ca-certificates curl
+RUN curl --fail --location --retry 3 --output /graph.bin \
+    https://github.com/ParthSingla01/Shortest-Path-Finder/releases/download/bangalore-graph-261130/bangalore-metro-airport-261130-classified.bin \
+    && echo 'cc4c7073e66caae7addd61c930634f98aab222702b541ffb1e43d8fe812c7f81  /graph.bin' | sha256sum -c -
+
+# Package the frontend as Spring Boot static resources.
+FROM maven:3.9.9-eclipse-temurin-17 AS backend-build
+WORKDIR /build
+COPY pom.xml ./
+COPY src ./src
+COPY --from=frontend-build /frontend/dist/ ./src/main/resources/static/
+RUN mvn -B -Dmaven.test.skip=true package
+
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=backend-build /build/target/*.jar /app/app.jar
+COPY --from=graph /graph.bin /app/data/bangalore-metro-airport-261130-classified.bin
+ENV ROUTING_GRAPH_FILE=/app/data/bangalore-metro-airport-261130-classified.bin \
+    ROUTING_SEARCH_BOUNDS=12.80,77.35,13.25,77.85 \
+    ROUTING_PUBLIC_LIMITS_ENABLED=true \
+    SPRINGDOC_API_DOCS_ENABLED=false \
+    SPRINGDOC_SWAGGER_UI_ENABLED=false \
+    JAVA_TOOL_OPTIONS=-Xmx320m
+EXPOSE 8080
+# Render sets PORT at runtime; the Java property overrides application.properties.
+ENTRYPOINT ["sh", "-c", "exec java \"-Dserver.port=${PORT:-8080}\" -jar /app/app.jar"]

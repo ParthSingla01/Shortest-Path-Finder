@@ -41,6 +41,7 @@ describe('AssistantPanel', () => {
             resultType: 'amenity',
             confidence: 0.5,
             matchType: 'full_match',
+            sourceAttribution: '© OpenStreetMap contributors',
           }],
           destinationCandidates: [{
             ...routeResponse.destinationCandidates[0],
@@ -65,6 +66,10 @@ describe('AssistantPanel', () => {
 
       expect(screen.getByText(/confidence is a provider score/i))
         .toBeInTheDocument();
+      expect(screen.getByText(/Place-data attribution: © OpenStreetMap contributors/i))
+        .toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Geoapify' }))
+        .toHaveAttribute('href', 'https://www.geoapify.com/');
     });
 
     it('lets the user reject all suggestions without confirming a route', async () => {

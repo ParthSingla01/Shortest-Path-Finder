@@ -1,0 +1,23 @@
+# Render's Dockerfile needs frontend source, but never local graph data or secrets.
+.git
+.idea
+.vscode
+data
+**/target
+node_modules
+**/node_modules
+frontend/dist
+.env
+.env.*
+**/.env
+**/.env.*
+.npmrc
+**/.npmrc
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
