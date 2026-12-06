@@ -8,6 +8,7 @@ import App from './App';
 
 const mapMock = vi.hoisted(() => ({
   fitBounds: vi.fn(),
+  invalidateSize: vi.fn(),
 }));
 
 vi.mock('react-leaflet', () => ({
@@ -151,4 +152,16 @@ it('explains the default download area and its limitations', () => {
   expect(notice).toHaveTextContent(
     /a closer snap does not guarantee a route or confirm road access/i
   );
+});
+it('hides and restores the controls without losing selections', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.selectOptions(screen.getByLabelText(/Optimize for/i), 'time');
+  const toggle = screen.getByRole('button', { name: 'Hide panel' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await user.click(toggle);
+  expect(screen.getByRole('button', { name: 'Show panel' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByLabelText(/Optimize for/i)).not.toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Show panel' }));
+  expect(screen.getByLabelText(/Optimize for/i)).toHaveValue('time');
 });
