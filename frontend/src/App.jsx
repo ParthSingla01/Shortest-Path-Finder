@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AssistantPanel from './AssistantPanel';
+import { Box, IconButton, SvgIcon } from '@mui/material';
 import './app-ui.css';
 import {
   CircleMarker,
@@ -36,7 +37,20 @@ function FitSelectedPoints({ points }) {
   return null;
 }
 
+function ResizeMap({ panelOpen }) {
+  const map = useMap();
+
+  useEffect(() => {
+    // Leaflet needs to recalculate tiles and coordinates after the grid changes.
+    const frame = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [map, panelOpen]);
+
+  return null;
+}
+
 export default function App() {
+  const [panelOpen, setPanelOpen] = useState(true);
   const [points, setPoints] = useState([]);
   const [route, setRoute] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -160,8 +174,35 @@ function confirmAssistantRoute(selection) {
   }, [points, algorithm, mode, avoidHighways]);
 
   return (
-    <div className="routing-app">
-      <div className="route-controls">
+    <Box
+      className="routing-app"
+      sx={{ '&&': { position: 'relative', gridTemplateColumns: panelOpen ? undefined : 'minmax(0, 1fr)' } }}
+    >
+      <IconButton
+        type="button"
+        aria-label={panelOpen ? 'Hide panel' : 'Show panel'}
+        title={panelOpen ? 'Hide panel' : 'Show panel'}
+        aria-controls="route-controls"
+        aria-expanded={panelOpen}
+        onClick={() => setPanelOpen((open) => !open)}
+        sx={{
+          '&&': {
+            position: 'absolute', zIndex: 1000, top: 12, right: 12,
+            width: 36, height: 36, minHeight: 36, padding: 0, margin: 0,
+            border: 0, borderRadius: 1, background: '#0e1f32', color: '#d7e6ef',
+            '&:hover': { background: '#213c50' },
+            '&:focus-visible': { outline: '2px solid #4ee1c1', outlineOffset: 2 },
+            '@media (min-width: 801px)': { right: 'auto', left: panelOpen ? 402 : 52 },
+          },
+        }}
+      >
+        <SvgIcon fontSize="small" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+          <path d="M9 3v18" fill="none" stroke="currentColor" strokeWidth="1.7" />
+          <path d={panelOpen ? 'm7.1 10-2 2 2 2' : 'm5.1 10 2 2-2 2'} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </SvgIcon>
+      </IconButton>
+      <div className="route-controls" id="route-controls" hidden={!panelOpen}>
         <h1 style={{ margin: '0 0 0.5rem' }}>
           Shortest Path Finder — Bangalore
         </h1>
@@ -240,6 +281,7 @@ function confirmAssistantRoute(selection) {
         )}
       </div>
 
+      <Box sx={{ position: 'relative', minWidth: 0, minHeight: 0, height: panelOpen ? '62vh' : '100dvh', '&& .route-map.leaflet-container': { height: '100%' }, '@media (max-width: 800px)': { minHeight: 380 }, '@media (min-width: 801px)': { height: '100%' } }}>
       <MapContainer
         center={[12.9716, 77.5946]}
         zoom={13}
@@ -251,6 +293,7 @@ function confirmAssistantRoute(selection) {
         />
 
         <MapClicks onSelect={selectPoint} />
+        <ResizeMap panelOpen={panelOpen} />
         <FitSelectedPoints points={points} />
         {points.map((point, index) => (
           <CircleMarker
@@ -272,6 +315,7 @@ function confirmAssistantRoute(selection) {
           />
         )}
       </MapContainer>
-    </div>
+      </Box>
+    </Box>
   );
 }
