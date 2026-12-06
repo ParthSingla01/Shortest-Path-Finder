@@ -1,5 +1,7 @@
 package com.parth.routing.graph;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -10,6 +12,8 @@ import java.util.List;
 
 @RestController
 public class AssistantController {
+
+    private static final Logger log = LoggerFactory.getLogger(AssistantController.class);
 
     private final GeminiRouteClient gemini;
     private final GeoapifyGeocoder geocoder;
@@ -45,7 +49,8 @@ public class AssistantController {
         try {
             interpretation = gemini.interpret(request.message());
         } catch (IllegalStateException e) {
-            // Don't expose API keys or provider response bodies.
+            // Log only a fixed safe category, never the exception or request.
+            log.warn("Route assistant: Gemini failed ({})", safeFailureCategory(e.getMessage()));
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Route interpretation is unavailable");
@@ -76,9 +81,28 @@ public class AssistantController {
                     destinations
             );
         } catch (IllegalStateException e) {
+            log.warn("Route assistant: Geoapify failed ({})", safeFailureCategory(e.getMessage()));
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Place search is unavailable");
         }
     }
+    // Never log raw exceptions: they might contain credentials or user data.
+    static String safeFailureCategory(String message) {
+        if (message == null) return "other";
+        if (message.equals("Gemini API key is not configured")
+                || message.equals("Geoapify API key is not configured")) return "key not configured";
+        if (message.equals("Geocode search bounds are not configured")) return "bounds not configured";
+        if (message.equals("Could not connect to Gemini")
+                || message.equals("Could not connect to geocoding service")) return "connection or timeout";
+        if (message.equals("Gemini request was interrupted")
+                || message.equals("Geocoding request was interrupted")) return "interrupted";
+        if (message.equals("Invalid Gemini response")
+                || message.equals("Invalid geocoding response")) return "invalid response";
+        if (message.matches("^(Gemini|Geocoding) request failed with HTTP [1-5][0-9]{2}$")) {
+            return "provider HTTP " + message.substring(message.length() - 3);
+        }
+        return "other";
+    }
+
 }
