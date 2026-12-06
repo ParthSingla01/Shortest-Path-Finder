@@ -1,10 +1,13 @@
 package com.parth.routing.graph;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.net.URI;
@@ -13,11 +16,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 @Component
 public class GeminiRouteClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiRouteClient.class);
 
     private static final String BASE_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/";
@@ -133,6 +139,39 @@ public class GeminiRouteClient {
         return mapper.writeValueAsString(body);
     }
 
+    // Provider response is untrusted. Return only fixed labels, never raw text.
+    static String safeErrorDetail(String body) {
+        if (body == null || body.length() > 65_536) return "unclassified";
+        try {
+            JsonNode error = new ObjectMapper().readTree(body).path("error");
+            String status = switch (error.path("status").asString("")) {
+                case "INVALID_ARGUMENT" -> "INVALID_ARGUMENT";
+                case "FAILED_PRECONDITION" -> "FAILED_PRECONDITION";
+                case "PERMISSION_DENIED" -> "PERMISSION_DENIED";
+                case "RESOURCE_EXHAUSTED" -> "RESOURCE_EXHAUSTED";
+                case "NOT_FOUND" -> "NOT_FOUND";
+                default -> "OTHER";
+            };
+            String message = error.path("message").asString("").toLowerCase(Locale.ROOT);
+            String category = "unclassified";
+            if (message.contains("api key") && (message.contains("not valid")
+                    || message.contains("invalid") || message.contains("expired")
+                    || message.contains("not found") || message.contains("leaked"))) {
+                category = "key rejected";
+            } else if (message.contains("location") && message.contains("not supported")) {
+                category = "location unsupported";
+            } else if (message.contains("free tier") && (message.contains("country")
+                    || message.contains("region"))) {
+                category = "free tier region restriction";
+            } else if (message.contains("free tier") && message.contains("not available")) {
+                category = "free tier unavailable";
+            }
+            return "status=" + status + ", category=" + category;
+        } catch (JacksonException | IllegalArgumentException e) {
+            return "unclassified";
+        }
+    }
+
     private static final class HttpTransport implements Transport {
 
         private final HttpClient client = HttpClient.newBuilder()
@@ -153,6 +192,7 @@ public class GeminiRouteClient {
                         request, HttpResponse.BodyHandlers.ofString());
 
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    log.warn("Gemini diagnostic: {}", safeErrorDetail(response.body()));
                     throw new IllegalStateException(
                             "Gemini request failed with HTTP "
                                     + response.statusCode());
