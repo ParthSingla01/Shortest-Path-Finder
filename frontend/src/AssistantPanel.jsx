@@ -174,8 +174,10 @@ function rejectCandidates() {
       </h2>
 
       <p>
-        Describe a route. Your request is sent to Gemini, and place names are
-        sent to Geoapify. Avoid entering sensitive information.
+        Your request is sent to Google Gemini, and place names are sent to
+        Geoapify. Google may use free-tier requests and responses to improve its
+        services, and human reviewers may process them. Do not enter personal,
+        confidential, or sensitive information.
       </p>
 
       <p>
